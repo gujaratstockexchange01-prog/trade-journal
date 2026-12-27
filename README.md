@@ -22,6 +22,15 @@ export COOKIE_SECURE=0                                            # sirf local h
 
 http://127.0.0.1:8000 kholein aur `samples/` ki files import karein. Unke symbols aur trades farzi hain.
 
+## Online (closed beta, Render)
+
+[Render par deploy karein](https://render.com/deploy?repo=https://github.com/gujaratstockexchange01-prog/trade-journal).
+`render.yaml` app aur database dono banata hai. Signup ke liye invite code Render dashboard me
+**trade-journal > Environment > INVITE_CODE** me milega.
+
+- Server Singapore me hai. Spec India region bolta hai, public launch se pehle ye faisla karna hai.
+- Free database seemit samay ke baad delete hota hai aur uska backup nahi hota.
+
 ## Tests
 
 ```sh

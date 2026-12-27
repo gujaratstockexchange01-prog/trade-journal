@@ -141,6 +141,15 @@ def test_auth_guards(user, server):
     assert codes[0] == 401 and codes[-1] == 429
 
 
+def test_invite_code(server, monkeypatch):
+    from app import main
+    monkeypatch.setattr(main, "INVITE", "beta-1"); main._tries.clear()
+    body = dict(email="invited@example.com", password="longpassword", adult=True, consent=True)
+    go = lambda code: server.post("/signup", headers={"X-Journal": "1"}, json=body | dict(invite=code)).status_code
+    assert (go(""), go("nope"), go(" beta-1 ")) == (403, 403, 200)
+    server.cookies.clear()
+
+
 def test_no_order_or_price_feed():
     """C1 aur C2: order banane ka route nahi, bahar jaane wala network client nahi."""
     from app import main

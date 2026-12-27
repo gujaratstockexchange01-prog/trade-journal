@@ -28,6 +28,7 @@ HERE = Path(__file__).parent
 NOTICE = "2026-12-draft"
 SESSION_DAYS = 14
 SECURE = os.environ.get("COOKIE_SECURE", "1") == "1"
+INVITE = os.environ.get("INVITE_CODE", "")        # set hai to signup sirf is code se
 PAGE = 50
 TAGS = ["Plan ke mutabik", "FOMO", "Gussa", "News", "Bore ho raha tha"]
 
@@ -69,6 +70,8 @@ async def guard(request: Request, call_next):
     r.headers["Content-Security-Policy"] = ("default-src 'self'; frame-ancestors 'none'; "
                                             "base-uri 'none'; form-action 'self'")
     r.headers["X-Content-Type-Options"] = "nosniff"
+    if SECURE:
+        r.headers["Strict-Transport-Security"] = "max-age=31536000"
     r.headers["Referrer-Policy"] = "same-origin"
     if not request.url.path.startswith("/static"):
         r.headers["Cache-Control"] = "no-store"
@@ -150,6 +153,7 @@ Email = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, m
 class Signup(BaseModel):
     email: Email
     password: str = Field(min_length=10, max_length=200)
+    invite: str = Field("", max_length=200)
     adult: Literal[True]
     consent: Literal[True]
 
@@ -193,6 +197,8 @@ async def dup(_, __):
 @app.post("/signup")
 def signup(body: Signup, request: Request, response: Response):
     throttle(("signup", request.client.host), 20)
+    if INVITE and not hmac.compare_digest(body.invite.strip().encode(), INVITE.encode()):
+        raise HTTPException(403, "Invite code galat hai")
     with db.tx() as c:
         uid = c.execute("INSERT INTO users (email, password_hash, is_adult) VALUES (%s,%s,true) RETURNING id",
                         (body.email, hash_pw(body.password))).fetchone()["id"]
@@ -428,6 +434,13 @@ def delete_me(body: Password, response: Response, u: User):
 
 # ---------- pages ----------
 
+@app.get("/healthz")
+def healthz():
+    with db.tx() as c:
+        c.execute("SELECT 1")
+    return {"ok": True}
+
+
 def page(request, name, u=None, **kw):
     return tpl.TemplateResponse(request, name, dict(u=u, path=request.url.path, **kw))
 
@@ -456,7 +469,7 @@ def login_page(request: Request):
 
 @app.get("/signup")
 def signup_page(request: Request):
-    return page(request, "signup.html")
+    return page(request, "signup.html", invite=bool(INVITE))
 
 
 @app.get("/privacy")

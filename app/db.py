@@ -42,11 +42,12 @@ def bulk_insert(c, table, columns, rows, conflict=""):
 
 
 def migrate():
-    """Khaali database par ek baar. Owner connection se chalta hai, app role se nahi."""
+    """Har deploy par chal sakta hai. Owner connection se chalta hai, app role se nahi."""
     pw = os.environ["APP_DB_PASSWORD"]
     with psycopg.connect(os.environ["ADMIN_DATABASE_URL"]) as c:
         if not c.execute("SELECT 1 FROM pg_roles WHERE rolname='journal_app'").fetchone():
-            c.execute(sql.SQL("CREATE ROLE journal_app LOGIN PASSWORD {}").format(sql.Literal(pw)))
+            c.execute("CREATE ROLE journal_app LOGIN")
+        c.execute(sql.SQL("ALTER ROLE journal_app PASSWORD {}").format(sql.Literal(pw)))
         if c.execute("SELECT to_regclass('public.users')").fetchone()[0]:
             print("Schema pehle se hai."); return
         c.execute(Path(__file__).with_name("schema.sql").read_text())

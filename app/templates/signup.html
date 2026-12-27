@@ -1,8 +1,10 @@
 {% extends "base.html" %}{% block title %}Account banayein{% endblock %}{% block main %}
 <h1>Account banayein</h1>
+{% if invite %}<p class="note">Ye closed beta hai. Password abhi reset nahi ho sakta, use sambhal kar rakhein.</p>{% endif %}
 <form class="narrow" data-post="/signup" data-next="/import">
 <label>Email<input name="email" type="email" autocomplete="email" required></label>
 <label>Password<input name="password" type="password" minlength="10" autocomplete="new-password" required><small>Kam se kam 10 characters</small></label>
+{% if invite %}<label>Invite code<input name="invite" autocomplete="off" required></label>{% endif %}
 <label class="check"><input name="adult" type="checkbox" required> Meri umar 18 saal ya zyada hai</label>
 <label class="check"><input name="consent" type="checkbox" required><span>Mere trades store karke unka analysis karne ki consent deta/deti hoon. <a href="/privacy">Privacy notice</a></span></label>
 <p class="error" role="alert"></p><button class="btn">Account banayein</button></form>
