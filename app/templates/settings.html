@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Settings{% endblock %}{% block main %}
+<h1>Settings</h1><p class="muted">{{ u.email }}</p>
+<h2>Data export</h2><p>Aapke trades, notes aur findings ek ZIP me.</p><p><a class="btn quiet" href="/me/export">Export download karein</a></p>
+<h2>Trade analysis ki consent</h2>
+{% if u.consent %}<p>Abhi chalu hai. Band karne par findings delete ho jaate hain. Trades tab tak rehte hain jab tak aap delete na karein.</p>
+<button class="btn quiet" data-consent="false">Consent band karein</button>
+{% else %}<p>Abhi band hai. Chalu karne tak import aur analysis nahi chalega.</p><button class="btn" data-consent="true">Consent dein</button>{% endif %}
+<h2>Logout</h2><button class="btn quiet" data-logout>Logout</button>
+<h2>Account delete</h2><p>Saare trades, notes aur findings hamesha ke liye hat jayenge.</p>
+<form class="narrow" data-post="/me" data-method="DELETE" data-next="/"><label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+<p class="error" role="alert"></p><button class="btn danger">Account delete karein</button></form>
+{% endblock %}

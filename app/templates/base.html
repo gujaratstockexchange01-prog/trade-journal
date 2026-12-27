@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Trade Journal{% endblock %}</title>
+<link rel="stylesheet" href="/static/style.css"><script src="/static/app.js" defer></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<a class="brand" href="/">Trade Journal</a>
+{% if u %}<nav>
+{% for href, name in [("/","Patterns"),("/trades","Trades"),("/import","Import"),("/settings","Settings")] %}
+<a href="{{ href }}" {% if path == href %}aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
+</nav>{% else %}<nav><a href="/login">Login</a></nav>{% endif %}
+</div></header>
+<main class="wrap">{% block main %}{% endblock %}</main>
+<footer class="wrap">Sirf aapke purane trades ka analysis. Ye investment advice nahi hai. SEBI registered nahi. <a href="/privacy">Privacy</a></footer>
+</body></html>

@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}Import{% endblock %}{% block main %}
+<h1>Tradebook import karein</h1>
+<ol><li>Zerodha Console me <b>Reports &gt; Tradebook</b> kholein.</li>
+<li>Segment aur date range chunein. Ek baar me 365 din tak milta hai.</li>
+<li>CSV download karein. Excel me khol kar save na karein, usse IDs kharab ho jaate hain.</li></ol>
+<p>EQ aur F&amp;O ki files alag hoti hain. Ek ke baad ek dalein. Same trade do baar nahi judega.</p>
+<form id="import" class="narrow"><label>CSV file<input id="file" type="file" accept=".csv,text/csv" required></label>
+<p class="error" role="alert"></p></form>
+<section id="preview" hidden aria-live="polite"><h2>Preview</h2><dl id="counts"></dl>
+<div id="rejects"></div><button class="btn" id="commit">Import karein</button></section>
+
+<h2 id="openings">Pehle se open positions</h2>
+<p>File ki pehli date se pehle ki koi position thi to yahan bharein. Beche hue F&amp;O ke liye quantity minus me.</p>
+<form id="openform" data-account="{{ u.account_id }}"><div class="scroll"><table><thead><tr><th>Symbol</th><th>Exchange</th><th>Segment</th><th>Quantity</th><th>Average price</th><th></th></tr></thead><tbody>
+{% for o in openings %}<tr data-row data-symbol="{{ o.symbol }}" data-exchange="{{ o.exchange }}" data-segment="{{ o.segment }}" data-qty="{{ o.signed_qty|num }}" data-price="{{ o.avg_price|num }}"></tr>{% endfor %}
+</tbody></table></div><p class="error" role="alert"></p>
+<button type="button" class="btn quiet" id="addrow">Position jodein</button> <button class="btn">Save karein</button></form>
+
+{% if imports %}<h2>Purane imports</h2><div class="scroll"><table><thead><tr><th>Kab</th><th class="r">Naye trades</th><th class="r">Duplicate</th><th class="r">Reject</th><th></th></tr></thead><tbody>
+{% for i in imports %}<tr><td>{{ i.created_at.strftime("%d %b %Y, %H:%M") }}</td><td class="r">{{ i.rows_added }}</td><td class="r">{{ i.rows_duplicate }}</td><td class="r">{{ i.rows_rejected }}</td>
+<td><button class="link" data-delete="/imports/{{ i.id }}" data-confirm="Is import ke trades delete ho jayenge. Kisi doosri file me bhi wahi trades the to use dobara upload karna padega. Delete karein?">Delete</button></td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+{% endblock %}

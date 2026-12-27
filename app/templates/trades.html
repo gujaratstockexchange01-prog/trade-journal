@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% block title %}Trades{% endblock %}{% block main %}
+<h1>{{ title or "Trades" }}</h1>
+<p class="muted">{{ total }} trades. {% if finding or status %}<a href="/trades">Saare trades dekhein</a>{% else %}Ek trade = position khulne se poori band hone tak.{% endif %}</p>
+{% for e in rows %}
+<details class="trade" {% if e.excluded %}data-excluded{% endif %}><summary>
+<span class="sym">{{ e.symbol }}<small>{{ BUCKETS[e.bucket] }}{% if e.bucket in ("EQ","FUT") %}, {{ "long" if e.direction > 0 else "short" }}{% endif %}</small></span>
+<span class="when">{% if e.carried %}Pehle se open{% else %}{{ e.opened_at.strftime("%d %b %Y, %H:%M") }}{% endif %}</span>
+<span class="pnl">{% if e.status == "closed" %}{{ e.gross_pnl|inr }}{% else %}<small>{{ STATUS[e.status] }}</small>{% endif %}</span></summary>
+<dl><dt>Quantity</dt><dd>{{ e.entry_qty|num }}</dd><dt>Average entry</dt><dd>₹{{ "%.2f"|format(e.avg_price) }}</dd>
+<dt>Band hua</dt><dd>{{ e.closed_at.strftime("%d %b %Y, %H:%M") if e.closed_at else "–" }}</dd></dl>
+{% if e.status == "unmatched" %}<p class="muted">Iski kharidari file me nahi mili. Intraday short nahi tha to <a href="/import#openings">opening position bharein</a>.</p>{% endif %}
+<form data-patch="/episodes/{{ e.episode_key }}/annotation">
+<fieldset><legend>Tags</legend>{% for t in TAGS %}<label class="check"><input type="checkbox" name="tags" value="{{ t }}" {% if e.tags and t in e.tags %}checked{% endif %}> {{ t }}</label>{% endfor %}</fieldset>
+<label>Note<textarea name="note" rows="2" maxlength="4000">{{ e.note or "" }}</textarea></label>
+{% if e.status == "expired_unpriced" or e.final_price is not none %}<label>Expiry par final price<input name="final_price" inputmode="decimal" value="{{ e.final_price|num if e.final_price is not none else "" }}"><small>Zero par khatam hua to 0 likhein</small></label>{% endif %}
+<label class="check"><input type="checkbox" name="excluded" {% if e.excluded %}checked{% endif %}> Analysis se hatayein (jaise split ya bonus ki wajah se galat dikhe)</label>
+<p class="error" role="alert"></p><button class="btn quiet">Save karein</button> <span class="saved" role="status"></span></form></details>
+{% else %}<p>Yahan koi trade nahi hai.</p>{% endfor %}
+<p class="pager">{% if page_no > 1 %}<a href="?finding={{ finding }}&status={{ status }}&page_no={{ page_no - 1 }}">Naye trades</a>{% endif %}
+{% if more %}<a href="?finding={{ finding }}&status={{ status }}&page_no={{ page_no + 1 }}">Purane trades</a>{% endif %}</p>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}Patterns{% endblock %}{% block main %}
+{% if not s.n %}
+<h1>Abhi koi trade nahi hai</h1><p>Zerodha tradebook CSV import karte hi patterns yahan dikhenge.</p>
+<p><a class="btn" href="/import">CSV import karein</a></p>
+{% else %}
+<h1>Aapke patterns</h1>
+<p class="muted">{{ s.first.strftime("%d %b %Y") }} se {{ s.last.strftime("%d %b %Y") }}. {{ s.closed }} closed trades. Gross P&amp;L {{ s.pnl|inr }}, charges aur taxes se pehle.</p>
+{% if s.unmatched %}<p class="note">{{ s.unmatched }} trades ki kharidari file me nahi mili, isliye P&amp;L me nahi hain. <a href="/import#openings">Pehle se open positions bharein</a> ya <a href="/trades?status=unmatched">trades dekhein</a>.</p>{% endif %}
+{% if s.expired %}<p class="note">{{ s.expired }} positions expiry tak khuli rahin aur unki final value file me nahi hai. <a href="/trades?status=expired_unpriced">Value bharein</a>.</p>{% endif %}
+{% if stale %}<p class="note">Aapne baad me purani file dali, isliye {{ stale }} opening positions ab ginti me nahi hain. <a href="/import#openings">Dobara check karein</a>.</p>{% endif %}
+{% for v, h in [("pattern","Pattern dikha"),("no_pattern","Saaf pattern nahi"),("not_enough_data","Data kam hai")] %}
+{% set group = cards|selectattr("verdict","equalto",v)|list %}{% if group %}
+<h2>{{ h }}</h2><div class="cards">{% for c in group %}
+<article class="{{ v }}"><h3>{{ c.title }}</h3><p>{{ c.text }}</p>
+{% if c.trades and v == "pattern" %}<a href="/trades?finding={{ c.detector }}">Ye {{ c.trades }} trades dekhein</a>{% endif %}</article>
+{% endfor %}</div>{% endif %}{% endfor %}
+<p class="muted">Tulna aapke apne purane trades se hai, doosre traders se nahi. Pattern ka matlab ye nahi ki loss hi wajah thi.</p>
+{% endif %}{% endblock %}

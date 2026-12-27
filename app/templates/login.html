@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}Login{% endblock %}{% block main %}
+<h1>Login</h1>
+<form class="narrow" data-post="/login" data-next="/">
+<label>Email<input name="email" type="email" autocomplete="email" required></label>
+<label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+<p class="error" role="alert"></p><button class="btn">Login</button></form>
+<p>Naye hain? <a href="/signup">Account banayein</a></p>
+{% endblock %}
