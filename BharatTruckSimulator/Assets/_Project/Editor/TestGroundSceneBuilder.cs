@@ -1,0 +1,221 @@
+using BharatTruck.Cameras;
+using BharatTruck.Core;
+using BharatTruck.Input;
+using BharatTruck.Settings;
+using BharatTruck.UI;
+using BharatTruck.Vehicle;
+using BharatTruck.World;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.Rendering;
+using UnityEngine.UI;
+
+namespace BharatTruck.Editor
+{
+    /// <summary>Assembles the TestGround scene: lighting, terrain, props, spawn, camera and HUD.</summary>
+    internal static class TestGroundSceneBuilder
+    {
+        private static Sprite roundSprite, boxSprite;
+        private static Font font;
+
+        public static void Build(TruckController truckPrefab)
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            BuildLighting();
+            TerrainBuilder.Build();
+            BuildProps();
+
+            var spawnPoint = new GameObject("PlayerSpawnPoint").transform;
+            spawnPoint.position = new Vector3(TestGroundShape.TurnRadius, TestGroundShape.BaseHeight + 0.2f, -60f);
+
+            var cameraObject = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener), typeof(CameraSwitcher));
+            cameraObject.tag = "MainCamera";
+            var camera = cameraObject.GetComponent<Camera>();
+            camera.nearClipPlane = 0.15f;
+            camera.farClipPlane = 700f;
+            cameraObject.transform.position = spawnPoint.position + new Vector3(0f, 4.6f, -11.5f);
+            var switcher = cameraObject.GetComponent<CameraSwitcher>();
+
+            var systems = new GameObject("GameSystems");
+            var graphics = systems.AddComponent<GraphicsQualityManager>();
+            var keyboard = systems.AddComponent<KeyboardVehicleInput>();
+            var input = systems.AddComponent<VehicleInputHub>();
+            var spawner = systems.AddComponent<PlayerSpawner>();
+            spawner.Configure(truckPrefab, spawnPoint, input, switcher);
+
+            BuildHud(input, keyboard, spawner, switcher, graphics);
+
+            ProjectPaths.EnsureFolderFor(ProjectPaths.Scene);
+            EditorSceneManager.SaveScene(scene, ProjectPaths.Scene);
+        }
+
+        private static void BuildLighting()
+        {
+            var sun = new GameObject("Sun").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.color = new Color(1f, 0.95f, 0.85f);
+            sun.intensity = 1.4f;
+            sun.shadows = LightShadows.Soft;
+            sun.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
+
+            RenderSettings.sun = sun;
+            RenderSettings.skybox = AssetDatabase.GetBuiltinExtraResource<Material>("Default-Skybox.mat");
+            // Fixed gradient ambient: needs no light bake, so it looks the same on every device.
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.55f, 0.62f, 0.72f);
+            RenderSettings.ambientEquatorColor = new Color(0.45f, 0.45f, 0.42f);
+            RenderSettings.ambientGroundColor = new Color(0.22f, 0.2f, 0.17f);
+        }
+
+        private static void BuildProps()
+        {
+            Material concrete = ProjectPaths.LitMaterial("Prop_Concrete", new Color(0.62f, 0.6f, 0.56f));
+            Material cone = ProjectPaths.LitMaterial("Prop_Cone", new Color(0.95f, 0.3f, 0.05f));
+            var root = new GameObject("TestProps").transform;
+            float ground = TestGroundShape.BaseHeight;
+
+            // Slope test inside the oval: up-ramp, deck, down-ramp (about 7 degrees).
+            const float angle = 7f, run = 16f, width = 8f, thickness = 1f;
+            float rise = run * Mathf.Sin(angle * Mathf.Deg2Rad);
+            float flat = run * Mathf.Cos(angle * Mathf.Deg2Rad);
+            float halfThicknessZ = thickness * 0.5f * Mathf.Sin(angle * Mathf.Deg2Rad);
+            float halfThicknessY = thickness * 0.5f * Mathf.Cos(angle * Mathf.Deg2Rad);
+            const float deckLength = 14f;
+            Slab("RampUp", new Vector3(0f, ground + rise * 0.5f - halfThicknessY, -(deckLength + flat) * 0.5f + halfThicknessZ), new Vector3(width, thickness, run), -angle);
+            Slab("RampDeck", new Vector3(0f, ground + rise - thickness * 0.5f, 0f), new Vector3(width, thickness, deckLength), 0f);
+            Slab("RampDown", new Vector3(0f, ground + rise * 0.5f - halfThicknessY, (deckLength + flat) * 0.5f - halfThicknessZ), new Vector3(width, thickness, run), angle);
+
+            // Low speed breaker across the straight ahead of the spawn point.
+            GameObject breaker = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Place(breaker, "SpeedBreaker", new Vector3(TestGroundShape.TurnRadius, ground - 0.9f, 60f),
+                new Vector3(2f, TestGroundShape.RoadHalfWidth, 2f), Quaternion.Euler(0f, 0f, 90f), concrete);
+            // The default capsule collider would be the wrong shape, so match the visible mesh.
+            Object.DestroyImmediate(breaker.GetComponent<Collider>());
+            breaker.AddComponent<MeshCollider>().convex = true;
+
+            // Slalom on the far straight.
+            for (int i = 0; i < 6; i++)
+            {
+                GameObject item = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                Place(item, "SlalomCone", new Vector3(-TestGroundShape.TurnRadius, ground + 0.5f, -60f + i * 24f),
+                    new Vector3(0.4f, 0.5f, 0.4f), Quaternion.identity, cone);
+                item.AddComponent<Rigidbody>().mass = 5f;
+            }
+
+            void Slab(string name, Vector3 position, Vector3 size, float pitch) =>
+                Place(GameObject.CreatePrimitive(PrimitiveType.Cube), name, position, size, Quaternion.Euler(pitch, 0f, 0f), concrete);
+
+            void Place(GameObject item, string name, Vector3 position, Vector3 scale, Quaternion rotation, Material material)
+            {
+                item.name = name;
+                item.transform.SetParent(root, false);
+                item.transform.SetPositionAndRotation(position, rotation);
+                item.transform.localScale = scale;
+                item.GetComponent<MeshRenderer>().sharedMaterial = material;
+            }
+        }
+
+        private static void BuildHud(VehicleInputHub input, KeyboardVehicleInput keyboard, PlayerSpawner spawner,
+            CameraSwitcher switcher, GraphicsQualityManager graphics)
+        {
+            roundSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+            boxSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            // The input module assigns the default UI actions itself when it is enabled.
+            new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
+
+            var canvasObject = new GameObject("DrivingCanvas", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+            canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasObject.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 1f;
+
+            RectTransform safe = Rect("SafeArea", canvasObject.transform, Vector2.zero, Vector2.zero, Vector2.zero);
+            safe.anchorMax = Vector2.one;
+            safe.sizeDelta = Vector2.zero;
+            safe.gameObject.AddComponent<SafeAreaFitter>();
+
+            var bottomLeft = Vector2.zero;
+            var bottomRight = new Vector2(1f, 0f);
+            var topLeft = new Vector2(0f, 1f);
+            var topRight = Vector2.one;
+            var topCentre = new Vector2(0.5f, 1f);
+
+            Image rim = Panel("SteeringWheel", safe, bottomLeft, new Vector2(270f, 260f), new Vector2(420f, 420f), roundSprite, new Color(0.08f, 0.08f, 0.08f, 0.65f));
+            Decor(rim.transform, "Spoke", Vector2.zero, new Vector2(360f, 36f), new Color(0.85f, 0.85f, 0.85f, 0.8f));
+            Decor(rim.transform, "TopMark", new Vector2(0f, 165f), new Vector2(30f, 50f), new Color(0.95f, 0.45f, 0.08f, 0.95f));
+            var wheel = rim.gameObject.AddComponent<TouchSteeringWheel>();
+
+            TouchPedal throttle = Pedal("Throttle", "GAS", new Vector2(-150f, 220f), new Vector2(210f, 320f), new Color(0.1f, 0.5f, 0.18f, 0.7f));
+            TouchPedal brake = Pedal("Brake", "BRAKE", new Vector2(-400f, 180f), new Vector2(230f, 240f), new Color(0.65f, 0.1f, 0.1f, 0.7f));
+
+            Button direction = MakeButton("DirectionButton", "DRIVE", bottomRight, new Vector2(-400f, 370f), new Vector2(230f, 100f));
+            Button cameraSwitch = MakeButton("CameraButton", "CAM", topRight, new Vector2(-160f, -70f), new Vector2(270f, 90f));
+            Button quality = MakeButton("QualityButton", "GFX", topRight, new Vector2(-450f, -70f), new Vector2(270f, 90f));
+            Button reset = MakeButton("ResetButton", "RESET", topLeft, new Vector2(130f, -70f), new Vector2(210f, 90f));
+
+            Text speed = Label("SpeedText", safe, topCentre, new Vector2(0f, -60f), new Vector2(420f, 90f), "0 km/h", 72);
+            Text info = Label("InfoText", safe, topCentre, new Vector2(0f, -130f), new Vector2(420f, 50f), "D1", 36);
+
+            input.Configure(wheel, throttle, brake, keyboard);
+            canvasObject.AddComponent<DrivingHud>().Configure(spawner, switcher, graphics, speed, info, direction, cameraSwitch, reset, quality);
+
+            TouchPedal Pedal(string name, string label, Vector2 position, Vector2 size, Color colour)
+            {
+                Image image = Panel(name, safe, bottomRight, position, size, boxSprite, colour);
+                Label("Label", image.transform, new Vector2(0.5f, 0.5f), Vector2.zero, size, label, 44);
+                return image.gameObject.AddComponent<TouchPedal>();
+            }
+
+            Button MakeButton(string name, string label, Vector2 anchor, Vector2 position, Vector2 size)
+            {
+                Image image = Panel(name, safe, anchor, position, size, boxSprite, new Color(0.1f, 0.1f, 0.12f, 0.7f));
+                Label("Label", image.transform, new Vector2(0.5f, 0.5f), Vector2.zero, size, label, 34);
+                var button = image.gameObject.AddComponent<Button>();
+                button.targetGraphic = image;
+                return button;
+            }
+        }
+
+        private static RectTransform Rect(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)
+        {
+            var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            rect.anchorMin = rect.anchorMax = anchor;
+            rect.anchoredPosition = position;
+            rect.sizeDelta = size;
+            return rect;
+        }
+
+        private static Image Panel(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, Sprite sprite, Color colour)
+        {
+            var image = Rect(name, parent, anchor, position, size).gameObject.AddComponent<Image>();
+            image.sprite = sprite;
+            image.type = sprite == boxSprite ? Image.Type.Sliced : Image.Type.Simple;
+            image.color = colour;
+            return image;
+        }
+
+        private static void Decor(Transform parent, string name, Vector2 position, Vector2 size, Color colour) =>
+            Panel(name, parent, new Vector2(0.5f, 0.5f), position, size, boxSprite, colour).raycastTarget = false;
+
+        private static Text Label(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size, string content, int fontSize)
+        {
+            var text = Rect(name, parent, anchor, position, size).gameObject.AddComponent<Text>();
+            text.font = font;
+            text.text = content;
+            text.fontSize = fontSize;
+            text.fontStyle = FontStyle.Bold;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.color = Color.white;
+            text.raycastTarget = false;
+            return text;
+        }
+    }
+}

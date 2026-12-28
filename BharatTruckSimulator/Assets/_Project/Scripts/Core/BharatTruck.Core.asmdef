@@ -1,0 +1,7 @@
+{
+    "name": "BharatTruck.Core",
+    "rootNamespace": "BharatTruck.Core",
+    "references": [],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}

@@ -1,0 +1,1 @@
+{ "name": "BharatTruck.Vehicle", "rootNamespace": "BharatTruck.Vehicle", "references": ["BharatTruck.Core"], "autoReferenced": true }

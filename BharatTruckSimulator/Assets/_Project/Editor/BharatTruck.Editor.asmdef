@@ -1,0 +1,7 @@
+{
+    "name": "BharatTruck.Editor",
+    "rootNamespace": "BharatTruck.Editor",
+    "references": ["BharatTruck.Core", "BharatTruck.Vehicle", "BharatTruck.Input", "BharatTruck.Cameras", "BharatTruck.World", "BharatTruck.UI", "BharatTruck.Settings", "UnityEngine.UI", "Unity.InputSystem", "Unity.InputSystem.ForUI"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": true
+}

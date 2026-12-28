@@ -1,0 +1,1 @@
+{ "name": "BharatTruck.Input", "rootNamespace": "BharatTruck.Input", "references": ["Unity.InputSystem", "UnityEngine.UI"], "autoReferenced": true }

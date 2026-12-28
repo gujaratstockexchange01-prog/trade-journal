@@ -1,0 +1,133 @@
+using System;
+using System.Collections;
+using BharatTruck.Cameras;
+using BharatTruck.Core;
+using BharatTruck.Input;
+using BharatTruck.Vehicle;
+using BharatTruck.World;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace BharatTruck.Tests
+{
+    /// <summary>Drives the real truck in the real scene, through the on-screen controls.</summary>
+    public sealed class DrivingPlayTests
+    {
+        private PlayerSpawner spawner;
+        private TruckController truck;
+        private TouchPedal gas, brake;
+        private TouchSteeringWheel wheel;
+        private PointerEventData gasPointer, brakePointer, wheelPointer;
+
+        [UnitySetUp]
+        public IEnumerator SetUp()
+        {
+            Time.timeScale = 1f;
+            yield return SceneManager.LoadSceneAsync("TestGround");
+            yield return null;
+            spawner = UnityEngine.Object.FindFirstObjectByType<PlayerSpawner>();
+            truck = spawner.Truck;
+            gas = GameObject.Find("Throttle").GetComponent<TouchPedal>();
+            brake = GameObject.Find("Brake").GetComponent<TouchPedal>();
+            wheel = UnityEngine.Object.FindFirstObjectByType<TouchSteeringWheel>();
+            gasPointer = new PointerEventData(EventSystem.current) { pointerId = 1 };
+            brakePointer = new PointerEventData(EventSystem.current) { pointerId = 2 };
+            wheelPointer = new PointerEventData(EventSystem.current) { pointerId = 3 };
+            yield return new WaitForSeconds(2f); // Let the suspension settle.
+        }
+
+        private static IEnumerator WaitUntil(Func<bool> condition, float timeout, string what)
+        {
+            float end = Time.time + timeout;
+            while (!condition())
+            {
+                if (Time.time > end) Assert.Fail("Timed out: " + what);
+                yield return null;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Spawn_TruckRestsOnFourWheels()
+        {
+            Assert.That(truck.GroundedWheelCount, Is.EqualTo(4));
+            Assert.That(truck.SpeedKmh, Is.LessThan(0.5f));
+            Assert.That(truck.transform.up.y, Is.GreaterThan(0.99f));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Gas_Accelerates_ThenBrakeStops()
+        {
+            Vector3 start = truck.transform.position;
+            gas.OnPointerDown(gasPointer);
+            yield return WaitUntil(() => truck.SpeedKmh > 25f, 15f, "reach 25 km/h");
+            Assert.That(Vector3.Dot(truck.transform.position - start, Vector3.forward), Is.GreaterThan(5f));
+
+            gas.OnPointerUp(gasPointer);
+            brake.OnPointerDown(brakePointer);
+            yield return WaitUntil(() => truck.SpeedKmh < 0.5f, 6f, "stop");
+            brake.OnPointerUp(brakePointer);
+            Assert.That(truck.transform.up.y, Is.GreaterThan(0.98f));
+        }
+
+        [UnityTest]
+        public IEnumerator Wheel_DraggedRight_TurnsTruckRight()
+        {
+            Vector2 centre = RectTransformUtility.WorldToScreenPoint(null, wheel.transform.position);
+            wheelPointer.position = centre + Vector2.up * 100f;
+            wheel.OnPointerDown(wheelPointer);
+            wheelPointer.position = centre + Vector2.right * 100f;
+            wheel.OnDrag(wheelPointer);
+            Assert.That(wheel.Value, Is.EqualTo(0.5f).Within(0.02f));
+
+            gas.OnPointerDown(gasPointer);
+            yield return new WaitForSeconds(4f);
+            Assert.That(truck.SteerAngle, Is.GreaterThan(2f));
+            Assert.That(Mathf.DeltaAngle(0f, truck.transform.eulerAngles.y), Is.GreaterThan(5f));
+            Assert.That(truck.transform.up.y, Is.GreaterThan(0.95f), "truck must not roll over");
+        }
+
+        [UnityTest]
+        public IEnumerator Reverse_MovesBackwards()
+        {
+            Vector3 start = truck.transform.position;
+            spawner.ToggleDirection();
+            Assert.That(truck.Direction, Is.EqualTo(DriveDirection.Reverse));
+            gas.OnPointerDown(gasPointer);
+            yield return new WaitForSeconds(4f);
+            Assert.That(truck.ForwardSpeed, Is.LessThan(-0.5f));
+            Assert.That(truck.transform.position.z, Is.LessThan(start.z - 1f));
+            Assert.That(truck.SpeedKmh, Is.LessThan(18f));
+        }
+
+        [UnityTest]
+        public IEnumerator Camera_CyclesThroughAllViews_AndReset_ReturnsToSpawn()
+        {
+            var switcher = UnityEngine.Object.FindFirstObjectByType<CameraSwitcher>();
+            Vector3 start = truck.transform.position;
+            Vector3 chase = switcher.transform.position;
+
+            switcher.SwitchNext();
+            yield return null;
+            Assert.That(switcher.Mode, Is.EqualTo(CameraMode.Cabin));
+            Assert.That(Vector3.Distance(switcher.transform.position, truck.transform.position), Is.LessThan(5f));
+            switcher.SwitchNext();
+            yield return null;
+            Assert.That(switcher.Mode, Is.EqualTo(CameraMode.Top));
+            Assert.That(switcher.transform.position.y, Is.GreaterThan(truck.transform.position.y + 20f));
+            switcher.SwitchNext();
+            yield return null;
+            Assert.That(Vector3.Distance(switcher.transform.position, chase), Is.LessThan(1f));
+
+            gas.OnPointerDown(gasPointer);
+            yield return new WaitForSeconds(3f);
+            gas.OnPointerUp(gasPointer);
+            spawner.Respawn();
+            yield return new WaitForSeconds(1f);
+            Assert.That(Vector3.Distance(truck.transform.position, start), Is.LessThan(2f));
+        }
+    }
+}
