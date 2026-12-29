@@ -1,4 +1,5 @@
 using BharatTruck.Cameras;
+using BharatTruck.Core;
 using BharatTruck.Input;
 using BharatTruck.Vehicle;
 using UnityEngine;
@@ -62,10 +63,25 @@ namespace BharatTruck.World
         private void Start()
         {
             string saved = GarageStore.Truck;
-            SelectTruck(Mathf.Max(0, System.Array.FindIndex(catalogue.trucks, t => t.id == saved)));
+            SelectTruck(OwnedIndex(saved));
         }
 
-        /// <summary>Replaces the truck with another from the catalogue, on the road closest to where the old one stood.</summary>
+        public string SelectedId => catalogue.trucks[SelectedIndex].id;
+
+        /// <summary>The place of a truck in the catalogue, or of the first truck when the player does not own it.</summary>
+        private int OwnedIndex(string id) =>
+            Mathf.Max(0, System.Array.FindIndex(catalogue.trucks, t => t.id == (CareerStore.Current.Owns(id) ? id : Career.FirstTruck)));
+
+        /// <summary>Back to the player's own truck after looking at one in the showroom.</summary>
+        public void TakeOwnTruck()
+        {
+            if (!CareerStore.Current.Owns(SelectedId)) SelectTruck(OwnedIndex(GarageStore.Truck));
+        }
+
+        /// <summary>Fits the upgrades the player has bought for this truck.</summary>
+        public void ApplyUpgrades() => Truck.Fit(CareerStore.Current.Fitted(catalogue.trucks[SelectedIndex].config.physics, SelectedId));
+
+        /// <summary>Replaces the truck with another from the catalogue, on the road closest to where the old one stood. One the player does not own is only shown.</summary>
         public void SelectTruck(int index)
         {
             Pose park = Truck == null ? new Pose(spawnPoint.position, spawnPoint.rotation) : NearestPose();
@@ -81,8 +97,10 @@ namespace BharatTruck.World
             Truck.name = "PlayerTruck";
             Visuals = Truck.GetComponent<TruckVisuals>();
             Visuals.SetLights(lights);
+            ApplyUpgrades();
             ApplyPaint();
             cameraSwitcher.SetTarget(Truck.transform, Truck.transform.Find(CabinMountName));
+            if (!CareerStore.Current.Owns(entry.id)) return;
             GarageStore.Truck = entry.id;
             GarageStore.Save();
         }
@@ -175,7 +193,7 @@ namespace BharatTruck.World
         }
 
         /// <summary>Goes to a place on the map: onto the road beside it.</summary>
-        public void TravelTo(Core.WorldMap.Place place)
+        public void TravelTo(WorldMap.Place place)
         {
             if (Truck == null) return;
             Place = -1;
@@ -198,6 +216,29 @@ namespace BharatTruck.World
             Pose pose = inValley ? offroad.YardApproach(yard, out section) : world.YardApproach(yard);
             Place = section;
             Park(pose);
+        }
+
+        /// <summary>Continues where a saved job was left: on the road closest to that point.</summary>
+        public void ContinueAt(Vector3 position, float yaw)
+        {
+            Place = -1;
+            Vector3 facing = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            Park(world.Contains(position) ? world.NearestPose(position, facing) : new Pose(spawnPoint.position, spawnPoint.rotation));
+        }
+
+        /// <summary>To the closest place of a kind, such as a workshop for a broken truck.</summary>
+        public void TowTo(PlaceKind kind)
+        {
+            WorldMap.Place best = null;
+            float nearest = float.MaxValue;
+            foreach (WorldMap.Place place in world.Map.Places)
+            {
+                float away = (world.ToWorld(place.Position) - Truck.transform.position).sqrMagnitude;
+                if (place.Kind != kind || away >= nearest) continue;
+                nearest = away;
+                best = place;
+            }
+            if (best != null) TravelTo(best);
         }
 
         private void Park(Pose pose)

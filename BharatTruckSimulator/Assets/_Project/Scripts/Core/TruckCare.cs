@@ -18,8 +18,13 @@ namespace BharatTruck.Core
 
         public static float TankLitres(float ratedCargoKg) => (float)Math.Round(ratedCargoKg / 120f + 60f);
 
-        public void Burn(float seconds, float throttle) =>
-            Fuel = Math.Max(0f, Fuel - seconds * (0.12f + 0.88f * throttle) * 100f / (FullThrottleMinutes * 60f));
+        /// <summary>A full load costs a third more. tankSize: 1 = the standard tank.</summary>
+        public void Burn(float seconds, float throttle, float loadShare = 0f, float tankSize = 1f) =>
+            Fuel = Math.Max(0f, Fuel - seconds * (0.12f + 0.88f * throttle) * (1f + 0.33f * MathUtil.Clamp(loadShare, 0f, 1.35f)) * 100f / (FullThrottleMinutes * 60f * tankSize));
+
+        /// <summary>Wear from driving: more on rough ground, double when overloaded.</summary>
+        public void Drive(float metres, bool rough, float loadShare) =>
+            Condition = Math.Max(0f, Condition - metres / 1000f * (rough ? 0.6f : 0.2f) * (loadShare > 1.05f ? 2f : 1f));
 
         /// <summary>A knock at a speed in m/s. Gentle contact does nothing.</summary>
         public void Knock(float speed)
@@ -36,12 +41,22 @@ namespace BharatTruck.Core
 
         public void Refuel(float tankLitres, int price) => Fuel = Math.Min(100f, Fuel + price / RupeesPerLitre / tankLitres * 100f);
 
-        public int RepairPrice(int money)
+        /// <summary>Price of one percent of repair: big trucks cost more.</summary>
+        public static float RepairRate(float ratedCargoKg) => (float)Math.Round(RupeesPerPercent * (1f + (ratedCargoKg / 9400f - 1f) * 0.6f) / 10f) * 10f;
+
+        public int RepairPrice(int money, float rate = RupeesPerPercent)
         {
-            float percent = Math.Min(100f - Condition, money / RupeesPerPercent);
-            return 100f - Condition < 2f || percent < 1f ? 0 : (int)Math.Round(percent * RupeesPerPercent);
+            float percent = Math.Min(100f - Condition, money / rate);
+            return 100f - Condition < 2f || percent < 1f ? 0 : (int)Math.Round(percent * rate);
         }
 
-        public void Repair(int price) => Condition = Math.Min(100f, Condition + price / RupeesPerPercent);
+        public void Repair(int price, float rate = RupeesPerPercent) => Condition = Math.Min(100f, Condition + price / rate);
+
+        /// <summary>Help on the house for a driver who cannot pay, so nobody is ever stranded.</summary>
+        public const float FreeFuel = 25f, FreeRepair = 30f;
+        public bool NeedsFuelHelp(int money) => Fuel < FreeFuel - 5f && money < RupeesPerLitre;
+        public bool NeedsRepairHelp(int money, float rate) => Condition < FreeRepair - 5f && money < rate;
+        public void GiveFuel() => Fuel = Math.Max(Fuel, FreeFuel);
+        public void GiveRepair() => Condition = Math.Max(Condition, FreeRepair);
     }
 }

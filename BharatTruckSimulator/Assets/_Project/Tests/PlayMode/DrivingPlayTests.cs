@@ -17,6 +17,8 @@ namespace BharatTruck.Tests
     /// <summary>Drives the real truck in the real scene, through the on-screen controls.</summary>
     public sealed class DrivingPlayTests
     {
+        /// <summary>Owns every truck, so each can be driven.</summary>
+        private const string Rich = "career 7\nmoney 500000\nxp 9000\ntrucks dm vc sh kt sa ih\nend";
         private PlayerSpawner spawner;
         private TruckController truck;
         private TouchPedal gas, brake;
@@ -27,6 +29,11 @@ namespace BharatTruck.Tests
         public IEnumerator SetUp()
         {
             Time.timeScale = 1f;
+            // A job still running in the old scene would save itself into the new career.
+            var running = UnityEngine.Object.FindFirstObjectByType<HaulDirector>();
+            if (running != null) running.FailJob(JobFailure.GivenUp);
+            CareerStore.Replace(Rich);
+            foreach (TruckDeal deal in TruckDeal.All) CareStore.Forget(deal.Id);
             GarageStore.Forget("dm");
             yield return SceneManager.LoadSceneAsync("TestGround");
             yield return null;
@@ -199,7 +206,6 @@ namespace BharatTruck.Tests
             var navigator = UnityEngine.Object.FindFirstObjectByType<Navigator>();
             string id = spawner.Catalogue.trucks[spawner.SelectedIndex].id;
             int other = (spawner.SelectedIndex + 1) % spawner.Catalogue.trucks.Length, first = spawner.SelectedIndex;
-            HaulStore.Add(50000f, 0f);
             spawner.SelectTruck(other); // the first truck's care is saved now and can be changed
             yield return new WaitForSeconds(0.5f);
             CareStore.Save(id, new TruckCare { Fuel = 40f, Condition = 100f });
@@ -216,10 +222,10 @@ namespace BharatTruck.Tests
 
             truck.Teleport(world.ToWorld(pump.Position) + Vector3.up * 0.3f, truck.transform.rotation);
             yield return WaitUntil(() => services.ActionLabel != null && services.ActionLabel.StartsWith("FILL DIESEL"), 5f, "stands at the pump");
-            int money = HaulStore.Money;
+            int money = CareerStore.Current.Money;
             services.Act();
             Assert.That(services.Care.Fuel, Is.EqualTo(100f).Within(0.5f));
-            Assert.That(HaulStore.Money, Is.LessThan(money));
+            Assert.That(CareerStore.Current.Money, Is.LessThan(money));
         }
 
         [UnityTest]
@@ -305,7 +311,7 @@ namespace BharatTruck.Tests
             spawner.SelectTruck(System.Array.FindIndex(spawner.Catalogue.trucks, t => t.type == "Tipper"));
             yield return new WaitForSeconds(1f);
             truck = spawner.Truck;
-            haul.StartJob(2);
+            Assert.That(haul.StartJob(HaulOrder.All[2]), Is.True);
             HaulJob job = haul.Job;
             yield return new WaitForSeconds(1f);
             Assert.That(truck.Cargo.Kg, Is.EqualTo(0f));
@@ -326,12 +332,15 @@ namespace BharatTruck.Tests
 
             ParkInYard(job.Order.To);
             yield return WaitUntil(() => haul.ActionLabel == "RAISE BODY", 5f, "stands in the zone");
-            int money = HaulStore.Money;
+            int money = CareerStore.Current.Money;
             haul.Act();
             yield return WaitUntil(() => haul.Job == null, 40f, "delivery is accepted");
             Assert.That(haul.LastJob, Is.SameAs(job));
             Assert.That(haul.Receipt.Accepted, Is.True);
-            Assert.That(HaulStore.Money, Is.EqualTo(money + Mathf.RoundToInt(haul.Receipt.Total)));
+            int prizes = haul.News.LevelPrize;
+            foreach (CareerGoal goal in haul.News.Goals) prizes += goal.Prize;
+            Assert.That(CareerStore.Current.Money, Is.EqualTo(money + Mathf.RoundToInt(haul.Receipt.Total) + prizes));
+            Assert.That(CareerStore.Current.Stars[job.Order.Id], Is.EqualTo(haul.News.Stars));
             Assert.That(truck.MassKg, Is.EqualTo(emptyMass).Within(2f));
             Assert.That(job.Wasted, Is.EqualTo(0f));
             yield return WaitUntil(() => UnityEngine.Object.FindFirstObjectByType<HaulPanel>() != null, 6f, "the slip is shown");
@@ -341,6 +350,65 @@ namespace BharatTruck.Tests
                 OffroadMap.Yard yard = offroad.Map.YardOf(id);
                 truck.Teleport(offroad.ToWorld(yard.Centre) + Vector3.up * 0.3f, Quaternion.LookRotation(new Vector3(yard.Forward.X, 0f, yard.Forward.Z)));
             }
+        }
+
+        [UnityTest]
+        public IEnumerator Job_SurvivesARestart_AndFailsWhenTheTruckIsWrecked()
+        {
+            var haul = UnityEngine.Object.FindFirstObjectByType<HaulDirector>();
+            CareerStore.Replace(null);
+            Assert.That(haul.StartJob(HaulOrder.All[8]), Is.False, "too early in the career");
+            Assert.That(haul.StartJob(HaulOrder.All[0]), Is.True);
+            haul.Job.Took(6000f);
+            haul.Job.FinishLoading();
+            truck.Cargo.Add(6000f);
+            truck.CargoChanged();
+            yield return new WaitForSeconds(3f);
+            haul.SendMessage("OnApplicationPause", true); // as when the player leaves the game
+            float time = haul.Job.Time;
+
+            yield return SceneManager.LoadSceneAsync("TestGround");
+            yield return new WaitForSeconds(1f);
+            haul = UnityEngine.Object.FindFirstObjectByType<HaulDirector>();
+            spawner = UnityEngine.Object.FindFirstObjectByType<PlayerSpawner>();
+            truck = spawner.Truck;
+            Assert.That(haul.Job, Is.Not.Null, "the job goes on");
+            Assert.That(haul.Job.Order.Id, Is.EqualTo("m0"));
+            Assert.That(haul.Job.Time, Is.GreaterThanOrEqualTo(time));
+            Assert.That(truck.Cargo.Kg, Is.EqualTo(6000f).Within(100f));
+
+            int money = CareerStore.Current.Money;
+            Assert.That(haul.Watch(0f), Is.True);
+            Assert.That(haul.Job, Is.Null);
+            Assert.That(haul.LastFailure, Is.EqualTo(JobFailure.Wrecked));
+            Assert.That(CareerStore.Current.Money, Is.EqualTo(money - haul.LastPenalty));
+            Assert.That(Career.Read(CareerStore.Current.ToText()).Active, Is.Null);
+        }
+
+        [UnityTest]
+        public IEnumerator Garage_BuysUpgrades_AndTrucks_AndOnlyShowsTheOthers()
+        {
+            CareerStore.Replace("career 7\nmoney 400000\nxp 400\nend");
+            var garage = UnityEngine.Object.FindFirstObjectByType<GaragePanel>(FindObjectsInactive.Include);
+            garage.Open();
+            float torque = truck.Spec.peakTorqueNm;
+            GameObject.Find("Goods0").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            Assert.That(CareerStore.Current.Upgrade("dm", UpgradeKind.Engine), Is.EqualTo(1));
+            Assert.That(truck.Spec.peakTorqueNm, Is.EqualTo(torque * 1.08f).Within(0.5f));
+
+            garage.Browse(1);
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(spawner.SelectedId, Is.EqualTo("vc"));
+            garage.Close();
+            Assert.That(spawner.SelectedId, Is.EqualTo("dm"), "a truck that is not bought stays in the showroom");
+
+            garage.Open();
+            garage.Browse(1);
+            garage.BuyOrDrive();
+            Assert.That(CareerStore.Current.Owns("vc"), Is.True);
+            garage.BuyOrDrive();
+            Assert.That(spawner.SelectedId, Is.EqualTo("vc"));
+            yield return new WaitForSeconds(1f);
         }
     }
 }

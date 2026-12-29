@@ -3,37 +3,74 @@ using System.Collections.Generic;
 
 namespace BharatTruck.Core
 {
+    /// <summary>What kind of work an order is. Missions are fixed; the others are contracts from the board.</summary>
+    public enum OrderKind { Mission, Normal, Fragile, Fast, TwoTrips, Heavy }
+
+    /// <summary>The conditions of one kind of order.</summary>
+    public sealed class OrderTerms
+    {
+        public string Name;
+        /// <summary>Factor on the price; time allowed as a multiple of the expected time; share of the order that may be lost or broken.</summary>
+        public float Pay = 1f, TimeLimit = 2.2f, Loss = 0.25f;
+        public int Trips = 1, Level = 1;
+        /// <summary>Smallest truck accepted, by rated load.</summary>
+        public float TruckKg;
+        /// <summary>Brittle goods for trucks that are unloaded by hand.</summary>
+        public bool NoTipping;
+
+        private static readonly OrderTerms[] All =
+        {
+            new OrderTerms { Name = "MISSION", TimeLimit = 2.5f, Loss = 0.3f },
+            new OrderTerms { Name = "NORMAL" },
+            new OrderTerms { Name = "FRAGILE", Pay = 1.25f, TimeLimit = 2.4f, Loss = 0.08f, Level = 2, NoTipping = true },
+            new OrderTerms { Name = "FAST", Pay = 1.4f, TimeLimit = 1f, Level = 3 },
+            new OrderTerms { Name = "TWO TRIPS", Pay = 1.1f, Loss = 0.2f, Trips = 2, Level = 3 },
+            new OrderTerms { Name = "BIG TRUCK", Pay = 1.35f, TimeLimit = 2.4f, Level = 2, TruckKg = 15000f }
+        };
+
+        public static OrderTerms Of(OrderKind kind) => All[(int)kind];
+    }
+
     /// <summary>An order to carry one material from one work yard to another. Weight and pay are for the smallest truck.</summary>
     public sealed class HaulOrder
     {
-        public readonly string Name, From, To;
+        public readonly string Id, Name, From, To;
         public readonly CargoKind Kind;
+        public readonly OrderKind Work;
         public readonly float Kg, Pay;
+        /// <summary>Career level from which it can be taken.</summary>
+        public readonly int Level;
 
-        private HaulOrder(string name, CargoKind kind, float kg, float pay, string from, string to)
+        public HaulOrder(string id, OrderKind work, string name, CargoKind kind, float kg, float pay, string from, string to, int level = 1)
         {
-            Name = name; Kind = kind; Kg = kg; Pay = pay; From = from; To = to;
+            Id = id; Work = work; Name = name; Kind = kind; Kg = kg; Pay = pay; From = from; To = to; Level = level;
         }
 
-        /// <summary>Yard ids are those of <see cref="OffroadMap.Yards"/>.</summary>
+        public OrderTerms Terms => OrderTerms.Of(Work);
+
+        /// <summary>The missions. Yard ids are those of <see cref="OffroadMap.Yards"/>. Ids are stored in saved games.</summary>
         public static readonly HaulOrder[] All =
         {
-            new HaulOrder("QUARRY SAND", CargoKind.Sand, 9000f, 42000f, "pit", "farm"),
-            new HaulOrder("FARM SOIL", CargoKind.Soil, 7500f, 32000f, "farm", "hill"),
-            new HaulOrder("HILL GRAVEL", CargoKind.Gravel, 9000f, 30000f, "hill", "pit"),
-            new HaulOrder("HILL BOULDERS", CargoKind.Rocks, 9400f, 44000f, "hill", "farm"),
-            new HaulOrder("BRICKS UPHILL", CargoKind.Bricks, 8000f, 40000f, "farm", "hill"),
-            new HaulOrder("CEMENT TO PIT", CargoKind.Cement, 8000f, 48000f, "farm", "pit"),
+            Mission(0, "QUARRY SAND", CargoKind.Sand, 9000f, 42000f, "pit", "farm", 1),
+            Mission(1, "FARM SOIL", CargoKind.Soil, 7500f, 32000f, "farm", "hill", 1),
+            Mission(2, "HILL GRAVEL", CargoKind.Gravel, 9000f, 30000f, "hill", "pit", 1),
+            Mission(3, "HILL BOULDERS", CargoKind.Rocks, 9400f, 44000f, "hill", "farm", 2),
+            Mission(4, "BRICKS UPHILL", CargoKind.Bricks, 8000f, 40000f, "farm", "hill", 2),
+            Mission(5, "CEMENT TO PIT", CargoKind.Cement, 8000f, 48000f, "farm", "pit", 3),
             // Between yards of the open world: longer trips.
-            new HaulOrder("FLYOVER GRAVEL", CargoKind.Gravel, 9400f, 64000f, "marble", "flyover"),
-            new HaulOrder("MARBLE BLOCKS", CargoKind.Rocks, 9400f, 78000f, "marble", "tower"),
-            new HaulOrder("SCHOOL BRICKS", CargoKind.Bricks, 8500f, 88000f, "bhatta", "school"),
-            new HaulOrder("TOWER CEMENT", CargoKind.Cement, 8500f, 82000f, "farm", "tower")
+            Mission(6, "FLYOVER GRAVEL", CargoKind.Gravel, 9400f, 64000f, "marble", "flyover", 3),
+            Mission(7, "MARBLE BLOCKS", CargoKind.Rocks, 9400f, 78000f, "marble", "tower", 4),
+            Mission(8, "SCHOOL BRICKS", CargoKind.Bricks, 8500f, 88000f, "bhatta", "school", 6),
+            Mission(9, "TOWER CEMENT", CargoKind.Cement, 8500f, 82000f, "farm", "tower", 5)
         };
 
-        /// <summary>Bigger trucks carry more per trip and are paid for it.</summary>
-        public float KgFor(float ratedKg) => (float)Math.Round(Math.Min(ratedKg, Kg * Size(ratedKg)) / 100f) * 100f;
-        public float PayFor(float ratedKg) => (float)Math.Round(Pay * (1f + (Size(ratedKg) - 1f) * 0.6f) / 500f) * 500f;
+        private static HaulOrder Mission(int number, string name, CargoKind kind, float kg, float pay, string from, string to, int level) =>
+            new HaulOrder("m" + number, OrderKind.Mission, name, kind, kg, pay, from, to, level);
+
+        /// <summary>Bigger trucks carry more per trip and are paid for it. A mission done before pays less.</summary>
+        public float KgFor(float ratedKg) => (float)Math.Round(Math.Min(ratedKg, Kg * Size(ratedKg)) / 100f) * 100f * Terms.Trips;
+        public float PayFor(float ratedKg, bool repeated = false) =>
+            (float)Math.Round(Pay * (1f + (Size(ratedKg) - 1f) * 0.6f) * (Terms.Trips > 1 ? 1.75f : 1f) * (repeated ? 0.7f : 1f) / 500f) * 500f;
         private static float Size(float ratedKg) => ratedKg / 9400f;
     }
 
@@ -46,21 +83,32 @@ namespace BharatTruck.Core
         public float Base, Extra, Bonus, Fine, Total;
     }
 
+    public enum JobFailure { None, Wrecked, CargoLost, TooLate, GivenUp }
+
     /// <summary>One accepted order from the first bucket to the payment.</summary>
     public sealed class HaulJob
     {
         public const float FreeOverload = 1.1f, FinePerTonne = 6000f, ExtraLimit = 1.2f, Enough = 0.85f;
 
         public readonly HaulOrder Order;
-        public readonly float Kg, Pay, RatedKg, BonusSeconds;
+        public readonly float Kg, Pay, RatedKg, Distance, BonusSeconds;
+        /// <summary>The order fails after this time, or when more cargo than this is lost, broken or tipped outside the zone.</summary>
+        public readonly float LimitSeconds, LossLimit;
+        /// <summary>The mission was done before.</summary>
+        public readonly bool Repeated;
 
-        public HaulJob(HaulOrder order, float ratedKg, float distance)
+        public HaulJob(HaulOrder order, float ratedKg, float distance, bool repeated = false)
         {
+            Distance = distance;
+            Repeated = repeated;
             Order = order;
             RatedKg = ratedKg;
             Kg = order.KgFor(ratedKg);
-            Pay = order.PayFor(ratedKg);
-            BonusSeconds = distance / 5f + 130f;
+            Pay = order.PayFor(ratedKg, repeated);
+            float way = distance / 5f;
+            BonusSeconds = way + 130f + (order.Terms.Trips - 1) * (2f * way + 130f);
+            LimitSeconds = BonusSeconds * order.Terms.TimeLimit;
+            LossLimit = Kg * order.Terms.Loss;
         }
 
         /// <summary>True from the end of loading until the order is complete or found short.</summary>
@@ -82,6 +130,23 @@ namespace BharatTruck.Core
         {
             Time += dt;
             if (Loaded) Heaviest = Math.Max(Heaviest, cargoKg);
+        }
+
+        /// <summary>Goes on with a job from a saved game.</summary>
+        public void Resume(bool loaded, float time, float taken, float delivered, float spoilt, float wasted, float heaviest)
+        {
+            Loaded = loaded; Time = time; Taken = taken; Delivered = delivered; Spoilt = spoilt; Wasted = wasted; Heaviest = heaviest;
+        }
+
+        /// <summary>Everything that was loaded and is no longer good cargo: fallen off, broken, or tipped outside the zone.</summary>
+        public float Gone(CargoLoad cargo) => Math.Max(0f, Taken - Delivered - (cargo.Kg - cargo.Broken));
+
+        /// <summary>Why the job has failed, if it has. The clock does not count while cargo is being handed over.</summary>
+        public JobFailure Failure(CargoLoad cargo, float condition, bool handingOver)
+        {
+            if (condition <= 0f) return JobFailure.Wrecked;
+            if (Gone(cargo) > LossLimit) return JobFailure.CargoLost;
+            return Time > LimitSeconds && !handingOver ? JobFailure.TooLate : JobFailure.None;
         }
 
         public void Took(float kg) => Taken += kg;

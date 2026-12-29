@@ -68,14 +68,18 @@ namespace BharatTruck.Core
         private readonly CargoBay bay;
         private float owed, feltUp = 1f, feltSide;
 
-        public CargoLoad(CargoKind kind, float ratedKg, CargoBay bay)
+        /// <summary>shake: share of the usual losses, less with better springs.</summary>
+        public CargoLoad(CargoKind kind, float ratedKg, CargoBay bay, float shake = 1f)
         {
+            ShakeShare = shake;
             Kind = kind;
             Material = CargoMaterial.Of(kind);
             RatedKg = ratedKg;
             this.bay = bay;
         }
 
+        /// <summary>Share of the usual shaking losses the truck's springs let through.</summary>
+        public float ShakeShare { get; set; }
         public float Kg { get; private set; }
         /// <summary>Broken goods still on the truck, included in <see cref="Kg"/>.</summary>
         public float Broken { get; private set; }
@@ -115,6 +119,16 @@ namespace BharatTruck.Core
             return kg;
         }
 
+        /// <summary>Puts back the cargo of a saved game.</summary>
+        public void Resume(float kg, float broken, float lost, float x, float z)
+        {
+            Kg = MathUtil.Clamp(kg, 0f, MaxKg);
+            Broken = MathUtil.Clamp(broken, 0f, Kg);
+            Lost = lost;
+            OffsetX = Kg > 0f ? MathUtil.Clamp(x, -bay.halfWidth, bay.halfWidth) : 0f;
+            OffsetZ = Kg > 0f ? MathUtil.Clamp(z, -bay.halfLength, bay.halfLength) : 0f;
+        }
+
         /// <summary>Takes cargo off, broken goods in proportion.</summary>
         public CargoAmount Take(float kg)
         {
@@ -149,9 +163,10 @@ namespace BharatTruck.Core
             float full = Kg / RatedKg, heaped = 0.35f + 0.65f * full + 4f * Over(full, 1f);
             float bounce = Over(Math.Abs(up - 1f), 0.22f), sway = Over(Math.Abs(side), 0.24f);
             float rate = Material.Loose * heaped * (0.05f * bounce + 0.1f * sway) + Material.Wind * heaped * 0.00012f * Over(speed, 12.5f);
+            rate *= ShakeShare;
             bool toppled = upright < 0.55f;
             if (toppled) rate += 0.8f * (1f - upright);
-            float broke = Break(Kg * (0.045f * bounce + 0.02f * sway + (toppled ? 0.3f : 0f)) * dt);
+            float broke = Break(Kg * ((0.045f * bounce + 0.02f * sway) * ShakeShare + (toppled ? 0.3f : 0f)) * dt);
             // The heap creeps to the outside of the bend.
             if (sway > 0f)
                 OffsetX = MathUtil.Clamp(OffsetX - Math.Sign(side) * sway * (0.6f - 0.4f * Material.Brittle) * dt, -0.3f * bay.halfWidth, 0.3f * bay.halfWidth);

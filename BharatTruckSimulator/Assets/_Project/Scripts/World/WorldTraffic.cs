@@ -14,6 +14,8 @@ namespace BharatTruck.World
         private TrafficFlow flow;
         private Rigidbody[] bodies;
         private bool[] shown;
+        private float[] pressed;
+        private TruckController truck;
 
         /// <summary>How many vehicles may be on the road; fewer on weak phones.</summary>
         public int Limit { get; set; } = 18;
@@ -39,6 +41,7 @@ namespace BharatTruck.World
             flow = new TrafficFlow(world.Map, 1234577);
             bodies = new Rigidbody[flow.Vehicles.Length];
             shown = new bool[bodies.Length];
+            pressed = new float[bodies.Length];
             for (int i = 0; i < bodies.Length; i++)
             {
                 Mesh mesh = world.ShapeMesh(WorldArt.VehicleName(i));
@@ -72,7 +75,12 @@ namespace BharatTruck.World
 
         private void FixedUpdate()
         {
-            TruckController truck = spawner.Truck;
+            if (spawner.Truck != truck)
+            {
+                if (truck != null) truck.Pressed -= OnPressed;
+                truck = spawner.Truck;
+                if (truck != null) truck.Pressed += OnPressed;
+            }
             if (truck == null) return;
             if (!world.Contains(truck.transform.position))
             {
@@ -85,6 +93,7 @@ namespace BharatTruck.World
             {
                 if (!v.OnRoad) { Show(v.Index, false); continue; }
                 Vector3 at = world.ToWorld(v.Position);
+                if (pressed[v.Index] > 0f && (at - truck.transform.position).sqrMagnitude > 121f) Release(v.Index);
                 Quaternion turn = Quaternion.LookRotation(new Vector3(v.Forward.X, v.Forward.Y, v.Forward.Z));
                 Rigidbody body = bodies[v.Index];
                 if (!shown[v.Index] || (body.position - at).sqrMagnitude > 25f)
@@ -104,7 +113,21 @@ namespace BharatTruck.World
         {
             if (shown[index] == visible) return;
             shown[index] = visible;
+            Release(index);
             bodies[index].gameObject.SetActive(visible);
+        }
+
+        /// <summary>A vehicle and the truck can block each other. After four seconds they pass through one another until they are apart.</summary>
+        private void OnPressed(Collider other)
+        {
+            int index = System.Array.IndexOf(bodies, other.attachedRigidbody);
+            if (index >= 0 && (pressed[index] += Time.fixedDeltaTime) > 4f) bodies[index].detectCollisions = false;
+        }
+
+        private void Release(int index)
+        {
+            pressed[index] = 0f;
+            bodies[index].detectCollisions = true;
         }
 
         /// <summary>A vehicle that was hit stands still for a while.</summary>

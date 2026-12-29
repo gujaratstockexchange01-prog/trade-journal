@@ -198,6 +198,7 @@ namespace BharatTruck.UI
             tipLabel.text = spawner.Visuals.Tip > 0f ? "LOWER BODY" : "TIP BODY";
             SetVisible(tipButton.gameObject, spawner.Visuals.CanTip && haul.Job == null);
             SetVisible(loadButton.gameObject, haul.Job == null);
+            SetVisible(travelButton.gameObject, haul.Job == null); // a job is driven, not skipped
             SetVisible(clutchPedal, !truck.IsAutomatic);
             SetVisible(shiftUpButton.gameObject, !truck.IsAutomatic);
             SetVisible(shiftDownButton.gameObject, !truck.IsAutomatic);
@@ -232,11 +233,11 @@ namespace BharatTruck.UI
             SetVisible(actionButton.gameObject, action != null);
             if (action != null) actionLabel.text = action;
 
-            // The board opens by itself with the slip, a moment after a delivery.
+            // The board opens by itself with the slip, a moment after a delivery or a failure.
             if (haul.LastJob != slipShown)
             {
                 slipShown = haul.LastJob;
-                openBoardAt = Time.time + 3f;
+                if (haul.LastFailure != JobFailure.GivenUp) openBoardAt = Time.time + 3f;
             }
             if (Time.time < openBoardAt) return;
             openBoardAt = float.MaxValue;

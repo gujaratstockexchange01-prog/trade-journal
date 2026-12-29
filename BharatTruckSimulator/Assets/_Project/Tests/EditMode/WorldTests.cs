@@ -398,6 +398,7 @@ namespace BharatTruck.Tests
             Console.WriteLine($"     {HaulOrder.All[order].Name} with {truck}: {trip.Job.Time:0} s, bonus until {trip.Job.BonusSeconds:0} s, {receipt.Share * 100f:0}% good, lost {trip.Job.LostOnTheWay:0} kg, Rs {receipt.Total:0}");
             Assert.That(receipt.Accepted, Is.True);
             Assert.That(receipt.Share, Is.GreaterThan(0.9f));
+            Assert.That(trip.Failure, Is.EqualTo(JobFailure.None));
         }
     }
 }

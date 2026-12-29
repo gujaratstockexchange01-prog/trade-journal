@@ -23,6 +23,7 @@ namespace BharatTruck.Vehicle
         private readonly Dictionary<Collider, GroundSurface> surfaces = new Dictionary<Collider, GroundSurface>();
         private Rigidbody body;
         private HeavyTruck truck;
+        private HeavyTruckSpec fitted;
         private GroundHit[] ground;
         private SurfaceType[] wheelSurfaces;
         private TruckControls controls;
@@ -44,11 +45,14 @@ namespace BharatTruck.Vehicle
         public bool AbsActive => truck?.AbsActive ?? false;
         public DifferentialMode Differential => truck?.Differential ?? DifferentialMode.LimitedSlip;
         public CargoLoad Cargo { get; private set; }
-        public HeavyTruckSpec Spec => config.physics;
+        /// <summary>The truck's figures, upgrades included.</summary>
+        public HeavyTruckSpec Spec => fitted ?? config.physics;
         /// <summary>Set while the tipping body is up: the engine then only pulls at walking pace.</summary>
         public bool BodyRaised { get; set; }
         /// <summary>Cargo fell off (Kg) or broke on the truck (Broken) while driving; the number is the side it went to, -1 or 1.</summary>
         public event System.Action<CargoAmount, float> CargoDamaged;
+        /// <summary>Raised every physics step while the body presses against something.</summary>
+        public event System.Action<Collider> Pressed;
         /// <summary>The body hit something: how much it changed the speed in m/s, and what it was.</summary>
         public event System.Action<float, Collider> Knocked;
         public string LoadLabel
@@ -121,6 +125,19 @@ namespace BharatTruck.Vehicle
             SetLoad(config.startLoad);
         }
 
+        /// <summary>Drives on with changed figures, for example after an upgrade. The axles must stay the same; the truck should stand still.</summary>
+        public void Fit(HeavyTruckSpec spec)
+        {
+            if (truck == null) return;
+            bool automatic = truck.Automatic;
+            DifferentialMode differential = truck.Differential;
+            fitted = spec;
+            truck = new HeavyTruck(spec) { Differential = differential };
+            truck.SetAutomatic(automatic);
+            Cargo.ShakeShare = spec.cargoShake;
+            CargoChanged();
+        }
+
         public void SetInputs(float steer, float throttle, float brake, float clutch = 0f)
         {
             controls.Steer = Mathf.Clamp(steer, -1f, 1f);
@@ -160,7 +177,7 @@ namespace BharatTruck.Vehicle
             Carry(load);
         }
 
-        public CargoLoad EmptyLoad(CargoKind kind) => new CargoLoad(kind, config.physics.ratedCargoKg, config.physics.bay);
+        public CargoLoad EmptyLoad(CargoKind kind) => new CargoLoad(kind, Spec.ratedCargoKg, Spec.bay, Spec.cargoShake);
 
         public void Carry(CargoLoad load)
         {
@@ -251,6 +268,8 @@ namespace BharatTruck.Vehicle
             CargoChanged();
             CargoDamaged?.Invoke(hurt, Random.value < 0.5f ? -1f : 1f);
         }
+
+        private void OnCollisionStay(Collision collision) => Pressed?.Invoke(collision.collider);
 
         private void ProbeGround(Vector3 position, Quaternion rotation, Vector3 up)
         {

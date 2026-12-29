@@ -35,13 +35,22 @@ namespace BharatTruck.World
         private List<Vec3> reachable = new List<Vec3>();
         private bool unloadingByHand;
         private int nextHeap;
-        private float nextLook, messageUntil, confirmUntil, warnAgain, nextWay, way, hurtSinceWarning, spillOwed;
+        private float nextLook, nextSave, messageUntil, confirmUntil, warnAgain, nextWay, way, hurtSinceWarning, spillOwed;
         private string shownGoal;
+        private bool resumed;
 
         public HaulJob Job { get; private set; }
         /// <summary>The last settled delivery.</summary>
         public HaulReceipt Receipt { get; private set; }
         public HaulJob LastJob { get; private set; }
+        /// <summary>What the last job brought besides its pay; null when it failed. Then the reason and the penalty say more.</summary>
+        public CareerNews News { get; private set; }
+        public JobFailure LastFailure { get; private set; }
+        public int LastPenalty { get; private set; }
+        /// <summary>Condition of the truck in percent, from the last look at it.</summary>
+        public float Condition { get; private set; } = 100f;
+        /// <summary>Below this no yard loads the truck.</summary>
+        public const float RoadworthyCondition = 10f;
         public string Message { get; private set; } = string.Empty;
         /// <summary>What to do next, or the distance to the goal.</summary>
         public string Hint { get; private set; } = string.Empty;
@@ -66,18 +75,28 @@ namespace BharatTruck.World
 
         private void Awake() => ShowGoal(null);
         private void OnEnable() => input.ActionPressed += Act;
-        private void OnDisable() => input.ActionPressed -= Act;
+        private void OnDisable()
+        {
+            input.ActionPressed -= Act;
+            SaveNow();
+        }
 
         // ----- job -----
 
+        /// <summary>The contracts on offer now.</summary>
+        public HaulOrder[] Board() => Career.Board(CareerStore.Current.BoardNumber, CareerStore.Current.Level, Metres);
+        private float Metres(string from, string to) => world.RoadDistance(YardCentre(from), YardCentre(to));
+
+        /// <summary>Why the truck may not take an order now, or null.</summary>
+        public string Refusal(HaulOrder order) => truck == null ? "NO TRUCK" : Condition < RoadworthyCondition ? "REPAIR THE TRUCK FIRST"
+            : CareerStore.Current.Locked(order, truck.Spec.ratedCargoKg, visuals.CanTip);
+
         /// <summary>Accepts an order, empties the truck and takes it to the loading yard.</summary>
-        public void StartJob(int order)
+        /// <returns>False when a job is still under way or the order is not open to this truck.</returns>
+        public bool StartJob(HaulOrder chosen)
         {
-            if (truck == null) return;
-            CancelJob();
-            HaulOrder chosen = HaulOrder.All[order];
-            float distance = world.RoadDistance(YardCentre(chosen.From), YardCentre(chosen.To));
-            Job = new HaulJob(chosen, truck.Spec.ratedCargoKg, distance);
+            if (Job != null || Refusal(chosen) != null) return false;
+            Job = new HaulJob(chosen, truck.Spec.ratedCargoKg, Metres(chosen.From, chosen.To), CareerStore.Current.Finished(chosen));
             truck.Carry(truck.EmptyLoad(chosen.Kind));
             spawner.CargoLocked = true;
             excavators[YardIndex(chosen.From)].SetMaterial(chosen.Kind);
@@ -85,9 +104,82 @@ namespace BharatTruck.World
             hurtSinceWarning = nextWay = 0f;
             Say("GO TO THE DIGGER");
             nextLook = 0f;
+            Remember();
+            CareerStore.Save();
+            return true;
         }
 
-        public void CancelJob()
+        /// <summary>Gives the job up, or ends it for another reason. The penalty is paid at once.</summary>
+        public void FailJob(JobFailure why)
+        {
+            if (Job == null) return;
+            LastJob = Job;
+            LastFailure = why;
+            News = null;
+            LastPenalty = CareerStore.Current.Fail(Job, why);
+            EndJob();
+            CareerStore.Save();
+            Say($"JOB FAILED: {Reason(why)}. PENALTY {WorldServices.Rupees(LastPenalty)}");
+        }
+
+        public static string Reason(JobFailure why) => why switch
+        {
+            JobFailure.Wrecked => "THE TRUCK BROKE DOWN",
+            JobFailure.CargoLost => "TOO MUCH CARGO LOST",
+            JobFailure.TooLate => "OUT OF TIME",
+            _ => "GIVEN UP"
+        };
+
+        /// <summary>Checks the conditions of the job. Returns true when the truck has just been wrecked and needs a tow.</summary>
+        public bool Watch(float condition)
+        {
+            Condition = condition;
+            if (Job == null || truck == null || truck != spawner.Truck) return false;
+            bool handingOver = unloadingByHand || visuals.Tip > 0f && InGoalZone || Job.Loaded && truck.Cargo.Kg <= 0f; // the last: about to be settled
+            JobFailure failure = Job.Failure(truck.Cargo, condition, handingOver);
+            if (failure == JobFailure.None) return false;
+            FailJob(failure);
+            return failure == JobFailure.Wrecked;
+        }
+
+        /// <summary>Puts the job as it stands into the career, for the next save.</summary>
+        private void Remember()
+        {
+            if (Job == null || truck == null) return;
+            Vector3 at = truck.transform.position;
+            CareerStore.Current.Active = SavedJob.Of(Job, truck.Cargo, spawner.SelectedId, new Vec3(at.x, at.y, at.z), truck.transform.eulerAngles.y);
+        }
+
+        private void SaveNow()
+        {
+            if (!resumed) return; // nothing has been loaded yet that could be saved
+            Remember();
+            CareerStore.Save(false);
+        }
+
+        private void OnApplicationPause(bool paused) { if (paused) SaveNow(); }
+        private void OnApplicationQuit() => SaveNow();
+
+        /// <summary>Goes on with the job of the saved game, with its cargo and clock, near where the truck was.</summary>
+        private void ResumeJob()
+        {
+            SavedJob saved = CareerStore.Current.Active;
+            if (saved == null) return;
+            if (saved.Truck != spawner.SelectedId)
+            {
+                CareerStore.Current.Active = null;
+                return;
+            }
+            CargoLoad load = truck.EmptyLoad(saved.Order.Kind);
+            Job = saved.Resume(truck.Spec.ratedCargoKg, load);
+            truck.Carry(load);
+            spawner.CargoLocked = true;
+            excavators[YardIndex(saved.Order.From)].SetMaterial(saved.Order.Kind);
+            spawner.ContinueAt(new Vector3(saved.X, saved.Y, saved.Z), saved.Yaw);
+            Say("YOUR JOB GOES ON: " + Job.Order.Name);
+        }
+
+        private void EndJob()
         {
             StopLoading();
             unloadingByHand = false;
@@ -175,7 +267,9 @@ namespace BharatTruck.World
                 way = world.RoadDistance(truck.transform.position, centre);
             }
             int left = Mathf.FloorToInt(Job.BonusSeconds - Job.Time);
-            string bonus = left > 0 ? $"   BONUS {left / 60}:{left % 60:00}" : string.Empty;
+            string clock = left > 0 && Job.LimitSeconds > Job.BonusSeconds ? "BONUS" : "TIME LEFT";
+            if (clock == "TIME LEFT") left = Mathf.Max(0, Mathf.FloorToInt(Job.LimitSeconds - Job.Time));
+            string bonus = $"   {clock} {left / 60}:{left % 60:00}";
             return $"{Job.Goal.ToUpperInvariant()} YARD {RoutePlan.Metres(Mathf.Max(straight, way))}{bonus}";
         }
 
@@ -191,6 +285,9 @@ namespace BharatTruck.World
             nextLook = Time.time + LookInterval;
             Look();
             if (Time.time > messageUntil) Message = string.Empty;
+            if (Time.time < nextSave) return;
+            nextSave = Time.time + 10f;
+            SaveNow();
         }
 
         /// <summary>A new truck comes from the garage without the old one's cargo, so its job ends.</summary>
@@ -202,16 +299,15 @@ namespace BharatTruck.World
                 visuals.Poured -= OnPoured;
             }
             truck = null;
-            if (Job != null)
-            {
-                CancelJob();
-                Say("JOB CANCELLED: NEW TRUCK");
-            }
+            if (Job != null && next != null) FailJob(JobFailure.GivenUp); // the garage does not let this happen
             truck = next;
             visuals = next != null ? next.GetComponent<TruckVisuals>() : null;
             if (next == null) return;
             truck.CargoDamaged += OnCargoDamaged;
             visuals.Poured += OnPoured;
+            if (resumed) return;
+            resumed = true;
+            ResumeJob();
         }
 
         private void LoadStep()
@@ -275,9 +371,11 @@ namespace BharatTruck.World
             }
             Receipt = receipt;
             LastJob = Job;
-            HaulStore.Add(receipt.Total, Job.Delivered);
-            Say("DELIVERED! Rs " + receipt.Total.ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
-            CancelJob();
+            LastFailure = JobFailure.None;
+            News = CareerStore.Current.Finish(Job, receipt, Job.Gone(truck.Cargo));
+            Say($"DELIVERED! {WorldServices.Rupees(Mathf.RoundToInt(receipt.Total))}, {News.Stars} STARS" + (News.Level > 0 ? $", LEVEL {News.Level}!" : string.Empty));
+            EndJob();
+            CareerStore.Save();
         }
 
         // ----- cargo that leaves the truck -----
@@ -294,7 +392,8 @@ namespace BharatTruck.World
             if (Job == null || Time.time < warnAgain || hurtSinceWarning < Job.Taken * 0.01f) return;
             hurtSinceWarning = 0f;
             warnAgain = Time.time + 6f;
-            Say(hurt.Broken > hurt.Kg ? "CARGO IS BREAKING! SLOW DOWN" : "CARGO IS SPILLING! SLOW DOWN");
+            Say(Job.Gone(truck.Cargo) > Job.LossLimit * 0.6f ? $"CAREFUL! {Tonnes(Mathf.Max(0f, Job.LossLimit - Job.Gone(truck.Cargo)))} MORE LOSS AND THE JOB FAILS"
+                : hurt.Broken > hurt.Kg ? "CARGO IS BREAKING! SLOW DOWN" : "CARGO IS SPILLING! SLOW DOWN");
         }
 
         private void Drop(Vector3 at, Vector3 velocity, float spread)

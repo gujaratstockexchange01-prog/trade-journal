@@ -275,20 +275,21 @@ namespace BharatTruck.Editor
                 buttonParent = board;
                 var centre = new Vector2(0.5f, 0.5f);
                 Image card = Panel("Card", board, centre, Vector2.zero, new Vector2(1560f, 960f), boxSprite, new Color(0.03f, 0.15f, 0.2f, 0.94f));
-                Text earnings = Label("Earnings", card.transform, topCentre, new Vector2(0f, -55f), new Vector2(1480f, 60f), "", 40);
-                Text slip = Label("Slip", card.transform, topCentre, new Vector2(0f, -180f), new Vector2(1480f, 160f), "", 30);
+                Text earnings = Label("Earnings", card.transform, topCentre, new Vector2(0f, -62f), new Vector2(1500f, 90f), "", 32);
+                Text slip = Label("Slip", card.transform, topCentre, new Vector2(0f, -190f), new Vector2(1500f, 150f), "", 28);
                 var orders = new Button[HaulOrder.All.Length];
                 for (int i = 0; i < orders.Length; i++)
                 {
                     orders[i] = MakeButton("Order" + i, "", centre, new Vector2(i % 2 == 0 ? -380f : 380f, 165f - i / 2 * 118f), new Vector2(740f, 108f));
-                    orders[i].GetComponentInChildren<Text>().fontSize = 25;
+                    orders[i].GetComponentInChildren<Text>().fontSize = 24;
                 }
-                Button cancel = MakeButton("CancelJob", "CANCEL JOB", centre, new Vector2(-380f, -400f), new Vector2(400f, 110f));
+                Button list = MakeButton("OrderList", "CONTRACTS", centre, new Vector2(0f, -400f), new Vector2(330f, 110f));
+                Button cancel = MakeButton("CancelJob", "GIVE UP", centre, new Vector2(-380f, -400f), new Vector2(400f, 110f));
                 cancel.image.color = new Color(0.65f, 0.1f, 0.1f, 0.9f);
                 Button close = MakeButton("CloseBoard", "DRIVE", centre, new Vector2(380f, -400f), new Vector2(400f, 110f));
                 close.image.color = new Color(0.95f, 0.5f, 0.12f);
                 var panel = board.gameObject.AddComponent<HaulPanel>();
-                panel.Configure(spawner, haul, safe.gameObject, earnings, slip, orders, cancel, close);
+                panel.Configure(spawner, haul, safe.gameObject, earnings, slip, orders, list, cancel, close);
                 board.gameObject.SetActive(false);
                 return panel;
             }
@@ -322,8 +323,19 @@ namespace BharatTruck.Editor
                     paints[i] = MakeButton("Paint" + i, "", bottomCentre, new Vector2(-230f + i * 105f, 95f), new Vector2(95f, 95f));
                     paints[i].image.color = trucks.paints[i];
                 }
+                // Upgrades, diesel, repair and sale.
+                Image shop = Panel("Shop", garage, bottomRight, new Vector2(-270f, 580f), new Vector2(500f, 780f), boxSprite, new Color(0.03f, 0.15f, 0.2f, 0.88f));
+                buttonParent = shop.rectTransform;
+                Text purse = Label("Purse", shop.transform, topCentre, new Vector2(0f, -45f), new Vector2(480f, 80f), "", 27);
+                var goods = new Button[GaragePanel.Goods];
+                for (int i = 0; i < goods.Length; i++)
+                {
+                    goods[i] = MakeButton("Goods" + i, "", topCentre, new Vector2(0f, -128f - i * 85f), new Vector2(470f, 78f));
+                    goods[i].GetComponentInChildren<Text>().fontSize = 24;
+                }
                 var panel = garage.gameObject.AddComponent<GaragePanel>();
                 panel.Configure(spawner, switcher, safe.gameObject, title, detail, figures, bars, previous, next, drive, paints);
+                panel.ConfigureShop(haul, services, purse, goods);
                 garage.gameObject.SetActive(false);
                 return panel;
             }

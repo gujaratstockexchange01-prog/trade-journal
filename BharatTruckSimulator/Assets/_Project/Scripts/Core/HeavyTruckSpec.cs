@@ -63,5 +63,12 @@ namespace BharatTruck.Core
         public float brakeDeceleration = 6.4f;
         /// <summary>Drive and reverse can only be swapped below this speed.</summary>
         public float directionChangeSpeedMps = 1f;
+
+        // Workshop upgrades
+        /// <summary>Tyre grip compared with the standard tyre, and the share of the usual cargo losses the springs let through.</summary>
+        public float tyreGrip = 1f, cargoShake = 1f;
+
+        /// <summary>A copy whose figures can be changed; the lists are shared.</summary>
+        public HeavyTruckSpec Copy() => (HeavyTruckSpec)MemberwiseClone();
     }
 }

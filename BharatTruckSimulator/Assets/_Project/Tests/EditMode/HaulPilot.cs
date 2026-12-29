@@ -29,7 +29,7 @@ namespace BharatTruck.Tests
             {
                 WorldMap.Spot first = SpotOf(order.From);
                 Job = new HaulJob(order, spec.ratedCargoKg, world.Route(first, SpotOf(order.To)).Length);
-                Cargo = new CargoLoad(order.Kind, spec.ratedCargoKg, spec.bay);
+                Cargo = new CargoLoad(order.Kind, spec.ratedCargoKg, spec.bay, spec.cargoShake);
                 first.Distance -= 45f;
                 Vec3 lane = world.LanePose(first, true, out Vec3 ahead);
                 rig = new TruckRig(0f, world.Height, (x, z) => Surface.Of(world.SurfaceAt(x, z)), spec, lane.X, lane.Z, (float)Math.Atan2(ahead.X, ahead.Z)).Carry(Cargo).Settle();
@@ -37,7 +37,7 @@ namespace BharatTruck.Tests
             }
             float from = TrailAt(order.From), to = TrailAt(order.To);
             Job = new HaulJob(order, spec.ratedCargoKg, Math.Abs(to - from));
-            Cargo = new CargoLoad(order.Kind, spec.ratedCargoKg, spec.bay);
+            Cargo = new CargoLoad(order.Kind, spec.ratedCargoKg, spec.bay, spec.cargoShake);
 
             // Start on the trail, before the first yard, facing the way of the whole trip.
             float direction = Math.Sign(to - from), start = MathUtil.Clamp(from - direction * 45f, 14f, map.TrailLength - 14f);
@@ -53,6 +53,8 @@ namespace BharatTruck.Tests
             return world.Locate(c.X, c.Z);
         }
 
+        /// <summary>The first condition of the order that was broken on the way.</summary>
+        public JobFailure Failure { get; private set; }
         public float Seconds => rig.Time;
         public float LowestUp => rig.LowestUp;
 
@@ -64,17 +66,23 @@ namespace BharatTruck.Tests
 
         public HaulReceipt Run()
         {
-            Drive(Job.Goal);
-            LoadUp();
-            Drive(Job.Goal);
-            Unload();
-            return Job.Check();
+            HaulReceipt receipt = default;
+            for (int trip = 0; trip < Job.Order.Terms.Trips && !receipt.Accepted; trip++)
+            {
+                Drive(Job.Goal);
+                LoadUp();
+                Drive(Job.Goal);
+                Unload();
+                receipt = Job.Check();
+            }
+            return receipt;
         }
 
         private void Step()
         {
             rig.Run(TruckRig.Dt);
             Job.Tick(TruckRig.Dt, Cargo.Kg);
+            if (Failure == JobFailure.None) Failure = Job.Failure(Cargo, 100f, false);
             Assert.That(rig.Up.Y, Is.GreaterThan(0.8f), "upright");
         }
 

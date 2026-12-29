@@ -357,6 +357,7 @@ namespace BharatTruck.Tests
             HaulJob job = trip.Job;
             Console.WriteLine($"     {truck} {job.Order.Name}: {job.Taken / 1000f:0.0} t loaded, {job.Delivered / 1000f:0.0} t delivered, {job.LostOnTheWay:0} kg lost, {job.Spoilt:0} kg broken, {job.Time:0} s, Rs {receipt.Total:0}");
             Assert.That(receipt.Accepted, $"delivered {job.Delivered:0} of {job.Kg:0} kg");
+            Assert.That(trip.Failure, Is.EqualTo(JobFailure.None));
             Assert.That(job.Taken, Is.EqualTo(job.Kg).Within(1f));
             Assert.That(job.Wasted, Is.EqualTo(0f), "all of it lands in the zone");
             Assert.That(job.LostOnTheWay, Is.LessThan(job.Taken * 0.1f), "careful driving keeps the load");

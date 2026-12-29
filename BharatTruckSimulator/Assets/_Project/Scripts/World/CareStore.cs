@@ -11,6 +11,12 @@ namespace BharatTruck.World
         public static TruckCare Load(string truckId) =>
             new TruckCare { Fuel = PlayerPrefs.GetFloat(FuelKey + truckId, 100f), Condition = PlayerPrefs.GetFloat(ConditionKey + truckId, 100f) };
 
+        public static void Forget(string truckId)
+        {
+            PlayerPrefs.DeleteKey(FuelKey + truckId);
+            PlayerPrefs.DeleteKey(ConditionKey + truckId);
+        }
+
         public static void Save(string truckId, TruckCare care)
         {
             PlayerPrefs.SetFloat(FuelKey + truckId, care.Fuel);

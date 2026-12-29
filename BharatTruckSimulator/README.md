@@ -1,6 +1,6 @@
 # Bharat Truck Simulator
 
-Standalone Unity 6 (6000.3 LTS) URP project for Android. **Stage 1: drivable prototype. Stage 2: heavy-truck physics. Stage 3: six Indian heavy trucks and a garage. Stage 4: off-road valley. Stage 5: material haulage. Stage 6: open world.**
+Standalone Unity 6 (6000.3 LTS) URP project for Android. **Stage 1: drivable prototype. Stage 2: heavy-truck physics. Stage 3: six Indian heavy trucks and a garage. Stage 4: off-road valley. Stage 5: material haulage. Stage 6: open world. Stage 7: career.**
 It shares a repository with Trade Journal but nothing else.
 
 ## Status
@@ -8,9 +8,9 @@ It shares a repository with Trade Journal but nothing else.
 | Check | Result |
 |---|---|
 | All scripts compile with Unity 6000.3.28f1's compiler (editor and Android IL2CPP profiles) | Passed |
-| 155 engine-independent tests: the real `HeavyTruck` physics on flat road, slopes and uneven ground; seven kinds of ground compared; all six trucks driven over the whole 1.1 km off-road trail, empty and full; the cargo rules, and one whole job per truck from the first bucket to the payment; every road of the open world driven with real trucks, its route finding, traffic and services; the model and map files; terrain and quality tier | Passed |
+| 181 engine-independent tests: the real `HeavyTruck` physics on flat road, slopes and uneven ground; seven kinds of ground compared; all six trucks driven over the whole 1.1 km off-road trail, empty and full; the cargo rules, and one whole job per truck from the first bucket to the payment; every road of the open world driven with real trucks, its route finding, traffic and services; the career rules, saved games damaged in every line, whole careers from the first job to level 10, and contracts driven on the real roads; the model and map files; terrain and quality tier | Passed |
 | Project import and scene generation | **Not run**: needs a Unity licence |
-| 12 play-mode tests (driving, the open world and its streaming, a fuel station, every truck in the garage, every off-road section with its wheel effects, a tipper job from loading to payment), 3 project configuration tests | Written and compiling, **not run** |
+| 14 play-mode tests (a job that survives a restart, buying in the garage, driving, the open world and its streaming, a fuel station, every truck in the garage, every off-road section with its wheel effects, a tipper job from loading to payment), 3 project configuration tests | Written and compiling, **not run** |
 | Android APK build, run on a phone | **Not run** |
 
 The engine-independent tests use a small rigid body that is integrated like PhysX, not PhysX itself.
@@ -40,11 +40,11 @@ After the first import, commit the generated `Scenes`, `Prefabs`, `Config`, `Gen
 | Manual: clutch, gear up, gear down | CLUTCH, GEAR +, GEAR - | Shift, E, Q |
 | Differential: open, limited slip, locked | DIFF | F |
 | Load for free driving: empty, half, full, 35% over (stopped) | LOAD | L |
-| Travel to the next off-road section, then back to the test ground | OFF-ROAD | - |
-| Job board: choose an order, see the last delivery slip, cancel | JOBS | - |
+| Travel to the next off-road section, then back to the test ground (not during a job) | OFF-ROAD | - |
+| Job board: missions, contracts, the running job, the last delivery slip, give up | JOBS | - |
 | Load, unload, fill diesel, repair, open the garage: whatever is possible here | Orange button | G |
 | Map: choose a place, then SHOW WAY or GO THERE | MAP | - |
-| Garage: choose and repaint a truck, drag to look around | GARAGE | - |
+| Garage: buy, upgrade, refuel, repair, sell and repaint trucks, drag to look around | GARAGE | - |
 | Headlights | LIGHTS | N |
 | Raise / lower the body and drop the load (tipper or dumper, stopped) | TIP BODY | T |
 
@@ -80,14 +80,14 @@ building sites. The test ground is apart from it: use MAP or OFF-ROAD to go ther
   Fog ends the view at 540 m. The fullest square has 10,600 triangles of buildings.
 - **Navigation**: the quickest way over the road network, shown as one line ("LEFT IN 300 m: DEVGARH ROAD") and drawn on the small and the big map.
 - **Traffic**: 18 vehicles (11 on the low tier) that keep left, follow each other, slow for bends, turn at junctions and wait behind the truck.
-- **Services**: diesel lasts 26 minutes at full throttle; crashes wear the truck. Pumps and workshops take money for both. A dry tank or a battered truck keeps going with less power.
+- **Services**: diesel lasts 26 minutes at full throttle; crashes wear the truck. Pumps and workshops take money for both. A dry tank or a battered truck keeps going with less power, and a driver without money gets a little of both for free.
 
 `Tools/world` holds the source: `world.js` describes the land and roads, `export.js` bakes them, and `art.js` takes shapes, signs and pictures from the phone version
 of the game (which is not in this repository). All names, signs and shapes are original.
 
 ## Haulage
 
-Ten orders between eight work yards, three on the trail and five in the open world: sand, soil, gravel, rocks, bricks and cement.
+Ten missions, and contracts, between eight work yards, three on the trail and five in the open world: sand, soil, gravel, rocks, bricks and cement.
 Accepting an order puts the truck on the road before the loading yard. Park beside the excavator, press the orange button,
 drive to the other yard, bring the tail into the yellow zone and raise the body. Cargo trucks are unloaded by hand.
 
@@ -105,6 +105,30 @@ drive to the other yard, bring the tail into the yellow zone and raise the body.
 
 Figures are from `CargoTests`. Rocky ground shakes the light Deccan Hauler most: it lost 9% of a soil load at walking pace.
 
+## Career
+
+The rules are in `Core/Career.cs` and `Core/HaulJob.cs`; `CareerStore` keeps the save.
+
+- **Orders**: the ten fixed orders are missions that open with the driver's level. The contract board adds four offers that change after every contract: normal, fragile
+  (cargo trucks only, at most 8% loss), fast (on time or nothing), two trips, and big truck (15 t and more). A mission done before pays 70%.
+- **Success**: 85% of the order as good cargo inside the zone. One star for that, one for being on time, one for losing at most 3% without an overload fine.
+- **Failure**: too much cargo lost, broken or tipped outside the zone; out of time; or a wrecked truck, which is towed to a workshop. It costs 10% of the pay, giving up 5%,
+  never more than the driver has.
+- **Experience**: ten levels, each with a prize, and ten goals that pay once.
+- **Garage**: the Deccan Hauler is there from the start. Five upgrades in three steps change the real physics figures: engine torque, tyre grip, brakes, cargo shaken off, tank size.
+  Anything but the first truck can be sold, at a loss.
+- **Running costs**: a full load burns a third more diesel. Driving wears the truck, more off the road and when overloaded; big trucks cost more to repair.
+- **Saved game**: money, experience, trucks, upgrades, stars, goals and the job under way with its cargo, clock and place. Written after everything that matters, every ten seconds
+  during play and when the app is left. There are two copies; a damaged line loses only itself. Saves of earlier stages keep their money and chosen truck and get experience for their deliveries.
+
+| Truck | Price | Level |
+|---|---|---|
+| Vindhya Titan 2520 | Rs 145,000 | 2 |
+| Surya Quarry 2825 | Rs 215,000 | 3 |
+| Kaveri Samrat 3528 | Rs 285,000 | 4 |
+| Sahyadri Ghat 3723 | Rs 360,000 | 5 |
+| Indus Colossal 4230 | Rs 450,000 | 6 |
+
 ## Trucks
 
 | Truck | Type | Wheels | Empty | Payload | Torque | Top speed |
@@ -116,7 +140,7 @@ Figures are from `CargoTests`. Rocky ground shakes the light Deccan Hauler most:
 | Sahyadri Ghat 3723 | Tipper | 12 | 13.4 t | 24.6 t | 1540 Nm | 65 km/h |
 | Indus Colossal 4230 | Dumper | 12 | 15.2 t | 26.8 t | 1720 Nm | 58 km/h |
 
-All six are available from the start; the choice and paint are remembered.
+All but the first are bought in the garage; the choice and paint are remembered.
 
 The trucks are original models written in code for this project (`Tools/truck-models/trucks.js`). They are not copies of any
 manufacturer's vehicle and carry invented names. No third-party art is used. `export.js` in the same folder writes them to

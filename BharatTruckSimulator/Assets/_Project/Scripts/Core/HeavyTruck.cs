@@ -254,7 +254,7 @@ namespace BharatTruck.Core
             for (int i = 0; i < wheels.Length; i++)
             {
                 if (!ground[i].Found) continue;
-                grip += ground[i].Surface.Grip;
+                grip += ground[i].Surface.Grip * spec.tyreGrip;
                 rolling += ground[i].Surface.Rolling + wheels[i].Plough;
                 hits++;
             }
@@ -459,7 +459,7 @@ namespace BharatTruck.Core
             float fx = -stiffX * (w.TreadX + 0.04f * slide), fy = -stiffY * (w.TreadY + 0.05f * w.Vy);
             float wanted = Hypot(fx, fy);
             // Locked or spinning tyres grip less than rolling ones.
-            float limit = w.Surface.Grip * w.Load * MathUtil.Lerp(1f, w.Surface.Slide, (Hypot(slide, w.Vy) - 0.6f) / 4f);
+            float limit = w.Surface.Grip * spec.tyreGrip * w.Load * MathUtil.Lerp(1f, w.Surface.Slide, (Hypot(slide, w.Vy) - 0.6f) / 4f);
             if (wanted > limit)
             {
                 fx *= limit / wanted;
