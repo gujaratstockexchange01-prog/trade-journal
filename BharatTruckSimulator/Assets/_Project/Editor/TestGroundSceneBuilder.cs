@@ -78,16 +78,9 @@ namespace BharatTruck.Editor
             var root = new GameObject("TestProps").transform;
             float ground = TestGroundShape.BaseHeight;
 
-            // Slope test inside the oval: up-ramp, deck, down-ramp (about 7 degrees).
-            const float angle = 7f, run = 16f, width = 8f, thickness = 1f;
-            float rise = run * Mathf.Sin(angle * Mathf.Deg2Rad);
-            float flat = run * Mathf.Cos(angle * Mathf.Deg2Rad);
-            float halfThicknessZ = thickness * 0.5f * Mathf.Sin(angle * Mathf.Deg2Rad);
-            float halfThicknessY = thickness * 0.5f * Mathf.Cos(angle * Mathf.Deg2Rad);
-            const float deckLength = 14f;
-            Slab("RampUp", new Vector3(0f, ground + rise * 0.5f - halfThicknessY, -(deckLength + flat) * 0.5f + halfThicknessZ), new Vector3(width, thickness, run), -angle);
-            Slab("RampDeck", new Vector3(0f, ground + rise - thickness * 0.5f, 0f), new Vector3(width, thickness, deckLength), 0f);
-            Slab("RampDown", new Vector3(0f, ground + rise * 0.5f - halfThicknessY, (deckLength + flat) * 0.5f - halfThicknessZ), new Vector3(width, thickness, run), angle);
+            // Slope tests inside the oval: 12% and 18%, each with a deck to stop on.
+            Ramp("Ramp12", 0f, 7f);
+            Ramp("Ramp18", -30f, 10.2f);
 
             // Low speed breaker across the straight ahead of the spawn point.
             GameObject breaker = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -104,6 +97,18 @@ namespace BharatTruck.Editor
                 Place(item, "SlalomCone", new Vector3(-TestGroundShape.TurnRadius, ground + 0.5f, -60f + i * 24f),
                     new Vector3(0.4f, 0.5f, 0.4f), Quaternion.identity, cone);
                 item.AddComponent<Rigidbody>().mass = 5f;
+            }
+
+            void Ramp(string name, float x, float angle)
+            {
+                const float run = 16f, width = 8f, thickness = 1f, deckLength = 14f;
+                float sin = Mathf.Sin(angle * Mathf.Deg2Rad), cos = Mathf.Cos(angle * Mathf.Deg2Rad);
+                float rise = run * sin, flat = run * cos;
+                float y = ground + rise * 0.5f - thickness * 0.5f * cos, z = (deckLength + flat) * 0.5f - thickness * 0.5f * sin;
+                var size = new Vector3(width, thickness, run);
+                Slab(name + "Up", new Vector3(x, y, -z), size, -angle);
+                Slab(name + "Deck", new Vector3(x, ground + rise - thickness * 0.5f, 0f), new Vector3(width, thickness, deckLength), 0f);
+                Slab(name + "Down", new Vector3(x, y, z), size, angle);
             }
 
             void Slab(string name, Vector3 position, Vector3 size, float pitch) =>
@@ -160,11 +165,21 @@ namespace BharatTruck.Editor
             Button quality = MakeButton("QualityButton", "GFX", topRight, new Vector2(-450f, -70f), new Vector2(270f, 90f));
             Button reset = MakeButton("ResetButton", "RESET", topLeft, new Vector2(130f, -70f), new Vector2(210f, 90f));
 
+            TouchPedal clutch = Pedal("Clutch", "CLUTCH", new Vector2(-650f, 180f), new Vector2(210f, 240f), new Color(0.15f, 0.3f, 0.6f, 0.7f));
+            Button shiftUp = MakeButton("ShiftUpButton", "GEAR +", bottomRight, new Vector2(-120f, 450f), new Vector2(200f, 100f));
+            Button shiftDown = MakeButton("ShiftDownButton", "GEAR -", bottomRight, new Vector2(-650f, 370f), new Vector2(210f, 100f));
+            Button transmission = MakeButton("TransmissionButton", "AUTO", topLeft, new Vector2(370f, -70f), new Vector2(230f, 90f));
+            Button load = MakeButton("LoadButton", "LOAD", topLeft, new Vector2(150f, -175f), new Vector2(250f, 90f));
+            Button differential = MakeButton("DifferentialButton", "DIFF", topLeft, new Vector2(420f, -175f), new Vector2(250f, 90f));
+
             Text speed = Label("SpeedText", safe, topCentre, new Vector2(0f, -60f), new Vector2(420f, 90f), "0 km/h", 72);
             Text info = Label("InfoText", safe, topCentre, new Vector2(0f, -130f), new Vector2(420f, 50f), "D1", 36);
+            Text status = Label("StatusText", safe, topCentre, new Vector2(0f, -178f), new Vector2(520f, 44f), "ROAD", 30);
 
-            input.Configure(wheel, throttle, brake, keyboard);
-            canvasObject.AddComponent<DrivingHud>().Configure(spawner, switcher, graphics, speed, info, direction, cameraSwitch, reset, quality);
+            input.Configure(wheel, throttle, brake, clutch, keyboard);
+            var hud = canvasObject.AddComponent<DrivingHud>();
+            hud.Configure(spawner, switcher, graphics, speed, info, direction, cameraSwitch, reset, quality);
+            hud.ConfigureDrivetrain(status, transmission, shiftUp, shiftDown, differential, load, clutch.gameObject);
 
             TouchPedal Pedal(string name, string label, Vector2 position, Vector2 size, Color colour)
             {

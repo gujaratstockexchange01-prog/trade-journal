@@ -6,9 +6,11 @@ using NUnit.Framework;
 
 internal static class OfflineTestRunner
 {
-    private static int Main()
+    /// <summary>Arguments: shard index and shard count, so test processes can share the work.</summary>
+    private static int Main(string[] args)
     {
-        int passed = 0, failed = 0;
+        int passed = 0, failed = 0, index = 0;
+        int shard = args.Length > 1 ? int.Parse(args[0]) : 0, shards = args.Length > 1 ? int.Parse(args[1]) : 1;
         foreach (Type type in Assembly.GetExecutingAssembly().GetTypes())
         foreach (MethodInfo method in type.GetMethods())
         {
@@ -16,6 +18,7 @@ internal static class OfflineTestRunner
             if (cases.Length == 0 && method.GetCustomAttribute<TestAttribute>() != null) cases = new[] { new object[0] };
             foreach (object[] arguments in cases)
             {
+                if (index++ % shards != shard) continue;
                 string name = type.Name + "." + method.Name + "(" + string.Join(", ", arguments) + ")";
                 try
                 {

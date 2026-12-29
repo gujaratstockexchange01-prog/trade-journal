@@ -1,6 +1,6 @@
 # Bharat Truck Simulator
 
-Standalone Unity 6 (6000.3 LTS) URP project for Android. **Stage 1: drivable prototype.**
+Standalone Unity 6 (6000.3 LTS) URP project for Android. **Stage 1: drivable prototype. Stage 2: heavy-truck physics.**
 It shares a repository with Trade Journal but nothing else.
 
 ## Status
@@ -8,12 +8,13 @@ It shares a repository with Trade Journal but nothing else.
 | Check | Result |
 |---|---|
 | All scripts compile with Unity 6000.3.28f1's compiler (editor and Android IL2CPP profiles) | Passed |
-| 19 engine-independent tests (gearbox, brakes, reverse, steering, terrain shape, quality tier) | Passed |
+| 59 engine-independent tests: the real `HeavyTruck` physics driven on flat road, 12% and 18% slopes, sand and uneven ground at four weights, plus terrain and quality tier | Passed |
 | Project import and scene generation | **Not run**: needs a Unity licence |
-| 5 play-mode driving tests, 3 project configuration tests | Written and compiling, **not run** |
+| 7 play-mode driving tests, 3 project configuration tests | Written and compiling, **not run** |
 | Android APK build, run on a phone | **Not run** |
 
-Stage 1 is not verified until `Tools/verify.sh` passes and the APK has been driven on a phone.
+The engine-independent tests use a small rigid body that is integrated like PhysX, not PhysX itself.
+The Unity build is not verified until `Tools/verify.sh` passes and the APK has been driven on a phone.
 
 ## Open and drive
 
@@ -35,6 +36,10 @@ After the first import, commit the generated `Scenes`, `Prefabs`, `Config`, `Mat
 | Camera: chase, cabin, top | CAM | C |
 | Return to spawn | RESET | Backspace |
 | Graphics: low, medium, high | GFX | - |
+| Automatic / manual gearbox (manual starts in neutral) | AUTO | M |
+| Manual: clutch, gear up, gear down | CLUTCH, GEAR +, GEAR - | Shift, E, Q |
+| Differential: open, limited slip, locked | DIFF | F |
+| Load: 6.8, 11.5, 16.2, 20.5 t (stopped) | LOAD | L |
 
 ## Verify
 
@@ -45,8 +50,8 @@ python3 Tools/offline_check.py         # compile + logic tests only, needs Docke
 
 ## Layout (`Assets/_Project`)
 
-- `Scripts/Core`: drivetrain, steering and terrain maths with no engine dependency
-- `Scripts/Vehicle`: `TruckController`, wheels, and `TruckConfig` (all truck tuning data)
+- `Scripts/Core`: `HeavyTruck` (engine, clutch, gearbox, differential, springs, tyres, brakes) and terrain maths, with no engine dependency
+- `Scripts/Vehicle`: `TruckController` runs that model on a Rigidbody with ray-cast wheels; `TruckConfig` holds all truck tuning data
 - `Scripts/Input`, `Cameras`, `World`, `UI`, `Settings`: one assembly each
 - `Editor`: generates the prefab, terrain and scene; Android builds
 - `Settings/Rendering`: URP assets for the three quality tiers

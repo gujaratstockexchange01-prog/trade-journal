@@ -1,1 +1,1 @@
-{ "name": "BharatTruck.World", "rootNamespace": "BharatTruck.World", "references": ["BharatTruck.Vehicle", "BharatTruck.Input", "BharatTruck.Cameras"], "autoReferenced": true }
+{ "name": "BharatTruck.World", "rootNamespace": "BharatTruck.World", "references": ["BharatTruck.Core", "BharatTruck.Vehicle", "BharatTruck.Input", "BharatTruck.Cameras"], "autoReferenced": true }

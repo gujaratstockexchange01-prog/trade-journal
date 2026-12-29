@@ -104,6 +104,42 @@ namespace BharatTruck.Tests
         }
 
         [UnityTest]
+        public IEnumerator SandAndUnevenStrips_AreDrivable_AtEveryLoad()
+        {
+            foreach (float x in new[] { TestGroundShape.SandX, TestGroundShape.UnevenX })
+            for (int load = 0; load < 4; load++)
+            {
+                truck.SetLoad(load);
+                truck.Teleport(new Vector3(x, TestGroundShape.BaseHeight + 0.2f, -50f), Quaternion.identity);
+                yield return new WaitForSeconds(2f);
+                gas.OnPointerDown(gasPointer);
+                float end = Time.time + 6f;
+                while (Time.time < end)
+                {
+                    Assert.That(truck.transform.up.y, Is.GreaterThan(0.93f), $"upright at x {x}, load {load}");
+                    Assert.That(truck.GroundedWheelCount, Is.GreaterThanOrEqualTo(2));
+                    yield return null;
+                }
+                gas.OnPointerUp(gasPointer);
+                Assert.That(truck.transform.position.z, Is.GreaterThan(-45f), $"moved at x {x}, load {load}");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Ramp18_FullTruck_HoldsAndClimbs()
+        {
+            truck.SetLoad(2);
+            // Halfway up the ramp, which rises from about z = -22.7 to z = -7.
+            truck.Teleport(new Vector3(-30f, TestGroundShape.BaseHeight + 1.7f, -15f), Quaternion.Euler(-10.2f, 0f, 0f));
+            yield return new WaitForSeconds(2f);
+            float parked = truck.transform.position.z;
+            yield return new WaitForSeconds(2f);
+            Assert.That(truck.transform.position.z, Is.EqualTo(parked).Within(0.05f), "hill hold");
+            gas.OnPointerDown(gasPointer);
+            yield return WaitUntil(() => truck.transform.position.z > -2f, 12f, "reach the deck");
+        }
+
+        [UnityTest]
         public IEnumerator Camera_CyclesThroughAllViews_AndReset_ReturnsToSpawn()
         {
             var switcher = UnityEngine.Object.FindFirstObjectByType<CameraSwitcher>();

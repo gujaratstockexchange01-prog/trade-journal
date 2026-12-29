@@ -1,4 +1,5 @@
 using BharatTruck.Core;
+using BharatTruck.World;
 using UnityEditor;
 using UnityEngine;
 
@@ -7,7 +8,7 @@ namespace BharatTruck.Editor
     /// <summary>Turns <see cref="TestGroundShape"/> into terrain, texture and layer assets.</summary>
     internal static class TerrainBuilder
     {
-        private const int HeightResolution = 257;
+        private const int HeightResolution = 513;
         private const int AlphaResolution = 512;
 
         public static Terrain Build()
@@ -25,7 +26,9 @@ namespace BharatTruck.Editor
             data.terrainLayers = new[]
             {
                 Layer("Grass", new Color(0.33f, 0.4f, 0.17f), new Color(0.45f, 0.42f, 0.24f), 8f),
-                Layer("Asphalt", new Color(0.2f, 0.2f, 0.21f), new Color(0.27f, 0.27f, 0.27f), 5f)
+                Layer("Asphalt", new Color(0.2f, 0.2f, 0.21f), new Color(0.27f, 0.27f, 0.27f), 5f),
+                Layer("Sand", new Color(0.78f, 0.64f, 0.4f), new Color(0.86f, 0.73f, 0.49f), 6f),
+                Layer("Dirt", new Color(0.42f, 0.28f, 0.17f), new Color(0.52f, 0.36f, 0.22f), 6f)
             };
             data.SetHeights(0, 0, Heights());
             data.SetAlphamaps(0, 0, Alphas());
@@ -34,6 +37,7 @@ namespace BharatTruck.Editor
             GameObject terrainObject = Terrain.CreateTerrainGameObject(data);
             terrainObject.name = "TestGroundTerrain";
             terrainObject.transform.position = new Vector3(-TestGroundShape.Size * 0.5f, 0f, -TestGroundShape.Size * 0.5f);
+            terrainObject.AddComponent<TestGroundSurface>();
             var terrain = terrainObject.GetComponent<Terrain>();
             terrain.materialTemplate = TerrainMaterial();
             terrain.heightmapPixelError = 8f;
@@ -53,13 +57,16 @@ namespace BharatTruck.Editor
 
         private static float[,,] Alphas()
         {
-            var alphas = new float[AlphaResolution, AlphaResolution, 2];
+            var alphas = new float[AlphaResolution, AlphaResolution, 4];
             for (int row = 0; row < AlphaResolution; row++)
             for (int col = 0; col < AlphaResolution; col++)
             {
-                float road = TestGroundShape.RoadWeight(ToMetres(col, AlphaResolution), ToMetres(row, AlphaResolution));
-                alphas[row, col, 0] = 1f - road;
+                float x = ToMetres(col, AlphaResolution), z = ToMetres(row, AlphaResolution);
+                float road = TestGroundShape.RoadWeight(x, z), sand = TestGroundShape.SandWeight(x, z), dirt = TestGroundShape.UnevenWeight(x, z);
+                alphas[row, col, 0] = 1f - road - sand - dirt; // the zones never overlap
                 alphas[row, col, 1] = road;
+                alphas[row, col, 2] = sand;
+                alphas[row, col, 3] = dirt;
             }
             return alphas;
         }

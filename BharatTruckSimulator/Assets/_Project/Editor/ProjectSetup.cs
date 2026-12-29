@@ -36,7 +36,7 @@ namespace BharatTruck.Editor
             TestGroundSceneBuilder.Build(truck);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ProjectPaths.Scene, true) };
             AssetDatabase.SaveAssets();
-            Debug.Log("Bharat Truck Simulator: Stage 1 prototype scene is ready. Press Play.");
+            Debug.Log("Bharat Truck Simulator: prototype scene is ready. Press Play.");
         }
     }
 }

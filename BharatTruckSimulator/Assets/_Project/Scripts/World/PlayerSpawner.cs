@@ -38,6 +38,10 @@ namespace BharatTruck.World
             input.DirectionTogglePressed += ToggleDirection;
             input.CameraSwitchPressed += cameraSwitcher.SwitchNext;
             input.ResetPressed += Respawn;
+            input.TransmissionPressed += ToggleTransmission;
+            input.ShiftPressed += Shift;
+            input.DifferentialPressed += CycleDifferential;
+            input.LoadPressed += CycleLoad;
         }
 
         private void OnDisable()
@@ -45,11 +49,35 @@ namespace BharatTruck.World
             input.DirectionTogglePressed -= ToggleDirection;
             input.CameraSwitchPressed -= cameraSwitcher.SwitchNext;
             input.ResetPressed -= Respawn;
+            input.TransmissionPressed -= ToggleTransmission;
+            input.ShiftPressed -= Shift;
+            input.DifferentialPressed -= CycleDifferential;
+            input.LoadPressed -= CycleLoad;
         }
 
         public void ToggleDirection()
         {
             if (Truck != null) Truck.TryToggleDirection();
+        }
+
+        public void ToggleTransmission()
+        {
+            if (Truck != null) Truck.ToggleTransmission();
+        }
+
+        public void Shift(int step)
+        {
+            if (Truck != null) Truck.TryShift(step);
+        }
+
+        public void CycleDifferential()
+        {
+            if (Truck != null) Truck.CycleDifferential();
+        }
+
+        public void CycleLoad()
+        {
+            if (Truck != null) Truck.TryCycleLoad();
         }
 
         public void Respawn()
@@ -62,7 +90,7 @@ namespace BharatTruck.World
         private void Update()
         {
             if (Truck == null) return;
-            Truck.SetInputs(input.Steer, input.Throttle, input.Brake);
+            Truck.SetInputs(input.Steer, input.Throttle, input.Brake, input.Clutch);
             if (Truck.transform.position.y < fallRespawnY) Respawn();
         }
     }

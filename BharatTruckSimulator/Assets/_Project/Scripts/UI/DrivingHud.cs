@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 namespace BharatTruck.UI
 {
-    /// <summary>Speed, revs and gear readouts plus the reverse, camera, reset and quality buttons.</summary>
+    /// <summary>Driving readouts plus the gearbox, differential, load, camera, reset and quality buttons.</summary>
     public sealed class DrivingHud : MonoBehaviour
     {
         [SerializeField] private PlayerSpawner spawner;
@@ -20,8 +20,15 @@ namespace BharatTruck.UI
         [SerializeField] private Button cameraButton;
         [SerializeField] private Button resetButton;
         [SerializeField] private Button qualityButton;
+        [SerializeField] private Text statusText;
+        [SerializeField] private Button transmissionButton;
+        [SerializeField] private Button shiftUpButton;
+        [SerializeField] private Button shiftDownButton;
+        [SerializeField] private Button differentialButton;
+        [SerializeField] private Button loadButton;
+        [SerializeField] private GameObject clutchPedal;
 
-        private Text directionLabel, cameraLabel, qualityLabel;
+        private Text directionLabel, cameraLabel, qualityLabel, transmissionLabel, differentialLabel, loadLabel;
         private int shownSpeed = -1, shownRpm = -1;
         private string shownGear;
 
@@ -39,16 +46,36 @@ namespace BharatTruck.UI
             qualityButton = qualityCycle;
         }
 
+        public void ConfigureDrivetrain(Text status, Button transmission, Button shiftUp, Button shiftDown,
+            Button differential, Button load, GameObject clutch)
+        {
+            statusText = status;
+            transmissionButton = transmission;
+            shiftUpButton = shiftUp;
+            shiftDownButton = shiftDown;
+            differentialButton = differential;
+            loadButton = load;
+            clutchPedal = clutch;
+        }
+
         private void Awake()
         {
             directionLabel = directionButton.GetComponentInChildren<Text>();
             cameraLabel = cameraButton.GetComponentInChildren<Text>();
             qualityLabel = qualityButton.GetComponentInChildren<Text>();
+            transmissionLabel = transmissionButton.GetComponentInChildren<Text>();
+            differentialLabel = differentialButton.GetComponentInChildren<Text>();
+            loadLabel = loadButton.GetComponentInChildren<Text>();
 
             directionButton.onClick.AddListener(spawner.ToggleDirection);
             cameraButton.onClick.AddListener(cameraSwitcher.SwitchNext);
             resetButton.onClick.AddListener(spawner.Respawn);
             qualityButton.onClick.AddListener(graphics.CycleTier);
+            transmissionButton.onClick.AddListener(spawner.ToggleTransmission);
+            shiftUpButton.onClick.AddListener(() => spawner.Shift(1));
+            shiftDownButton.onClick.AddListener(() => spawner.Shift(-1));
+            differentialButton.onClick.AddListener(spawner.CycleDifferential);
+            loadButton.onClick.AddListener(spawner.CycleLoad);
         }
 
         private void Update()
@@ -69,6 +96,21 @@ namespace BharatTruck.UI
             TruckController truck = spawner.Truck;
             if (truck == null) return;
             directionLabel.text = truck.Direction == DriveDirection.Reverse ? "REVERSE" : "DRIVE";
+            transmissionLabel.text = truck.IsAutomatic ? "AUTO" : "MANUAL";
+            differentialLabel.text = truck.Differential switch
+            {
+                DifferentialMode.Open => "DIFF: OPEN",
+                DifferentialMode.Locked => "DIFF: LOCK",
+                _ => "DIFF: LSD"
+            };
+            loadLabel.text = truck.LoadLabel;
+            SetVisible(clutchPedal, !truck.IsAutomatic);
+            SetVisible(shiftUpButton.gameObject, !truck.IsAutomatic);
+            SetVisible(shiftDownButton.gameObject, !truck.IsAutomatic);
+            statusText.text = !truck.EngineRunning ? "STALLED: PRESS CLUTCH"
+                : truck.AbsActive ? "ABS"
+                : truck.WheelSlip > 0.25f && truck.SpeedKmh > 1f ? "WHEEL SLIP"
+                : SurfaceLabel(truck.Surface);
 
             // Rebuild strings only on change to avoid garbage every frame.
             int speed = Mathf.RoundToInt(truck.SpeedKmh);
@@ -86,5 +128,18 @@ namespace BharatTruck.UI
                 infoText.text = gear + "   " + rpm + " rpm";
             }
         }
+
+        private static void SetVisible(GameObject item, bool visible)
+        {
+            if (item.activeSelf != visible) item.SetActive(visible);
+        }
+
+        private static string SurfaceLabel(SurfaceType surface) => surface switch
+        {
+            SurfaceType.Sand => "SAND",
+            SurfaceType.Dirt => "UNEVEN DIRT",
+            SurfaceType.Grass => "GRASS",
+            _ => "ROAD"
+        };
     }
 }

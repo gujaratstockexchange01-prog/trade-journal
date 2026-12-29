@@ -4,7 +4,7 @@ engine-independent tests. It does NOT import assets, enter play mode or build an
 use Tools/verify.sh on a machine with a licensed Unity editor for that.
 
 Needs Docker. Usage: python3 Tools/offline_check.py [image]"""
-import json, pathlib, subprocess, sys
+import json, os, pathlib, subprocess, sys
 
 IMAGE = sys.argv[1] if len(sys.argv) > 1 else "unityci/editor:ubuntu-6000.3.28f1-android-3.2.2"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -13,7 +13,8 @@ PKG = f"{D}/Resources/PackageManager"
 # Packages precompiled by Unity, shipped for the URP project template.
 LIB = f"{PKG}/ProjectTemplates/libcache/com.unity.template.3d-cross-platform-17.0.14/ScriptAssemblies"
 NUNIT = f"{PKG}/BuiltInPackages/com.unity.ext.nunit/net40/unity-custom/nunit.framework.dll"
-TEST_FILES = ["DrivetrainModelTests.cs", "SteeringAndTerrainTests.cs"]
+SHARDS = max(1, min(4, os.cpu_count() or 1))  # test processes run side by side
+TEST_FILES = ["TruckRig.cs", "HeavyTruckTests.cs", "TerrainAndQualityTests.cs"]
 
 
 def load_asmdefs():
@@ -58,12 +59,13 @@ def compile_line(name, data, asmdefs, android):
 
 def main():
     asmdefs = load_asmdefs()
-    script = ["status=0", "mkdir -p /tmp/out/editor /tmp/out/android /tmp/run"]
-    for name in ordered(asmdefs):
-        data = asmdefs[name]
-        script.append(compile_line(name, data, asmdefs, False))
-        if not data.get("includePlatforms") and not data.get("defineConstraints"):
-            script.append(compile_line(name, data, asmdefs, True))
+    # The two profiles do not depend on each other, so they compile side by side.
+    editor = [compile_line(n, asmdefs[n], asmdefs, False) for n in ordered(asmdefs)]
+    android = [compile_line(n, asmdefs[n], asmdefs, True) for n in ordered(asmdefs)
+               if not asmdefs[n].get("includePlatforms") and not asmdefs[n].get("defineConstraints")]
+    script = ["mkdir -p /tmp/out/editor /tmp/out/android /tmp/run",
+              "( status=0", *editor, "exit $status ) & first=$!", "( status=0", *android, "exit $status ) & second=$!",
+              "status=0; wait $first || status=1; wait $second || status=1"]
     mono = f"{D}/MonoBleedingEdge/bin"
     tests = " ".join(f"/project/Assets/_Project/Tests/EditMode/{f}" for f in TEST_FILES)
     script += [
@@ -72,7 +74,9 @@ def main():
         f"cd /tmp/run && {D}/NetCoreRuntime/dotnet {D}/DotNetSdkRoslyn/csc.dll -nologo -noconfig -nostdlib+ -out:run.exe "
         f"-r:{D}/NetStandard/ref/2.1.0/netstandard.dll $(ls {D}/NetStandard/compat/2.1.0/shims/netfx/*.dll | sed 's/^/-r:/') "
         f"-r:nunit.framework.dll -r:BharatTruck.Core.dll -r:BharatTruck.Settings.dll -r:UnityEngine.CoreModule.dll "
-        f"{tests} /project/Tools/OfflineTestRunner.cs && {mono}/mono run.exe || status=1",
+        f"{tests} /project/Tools/OfflineTestRunner.cs || exit 1",
+        f"for i in $(seq 0 {SHARDS - 1}); do {mono}/mono run.exe $i {SHARDS} > $i.log 2>&1 & pids[$i]=$!; done",
+        "for p in ${pids[@]}; do wait $p || status=1; done; cat *.log",
         "exit $status"]
     result = subprocess.run(["docker", "run", "--rm", "-i", "-v", f"{ROOT}:/project:ro", IMAGE, "bash", "-s"],
                             input="\n".join(script), text=True)

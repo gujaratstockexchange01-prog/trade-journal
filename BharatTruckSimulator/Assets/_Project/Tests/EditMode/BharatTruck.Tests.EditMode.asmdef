@@ -1,7 +1,7 @@
 {
     "name": "BharatTruck.Tests.EditMode",
     "rootNamespace": "BharatTruck.Tests",
-    "references": ["BharatTruck.Core", "BharatTruck.Settings", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "references": ["BharatTruck.Core", "BharatTruck.Vehicle", "BharatTruck.Settings", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
     "includePlatforms": ["Editor"],
     "overrideReferences": true,
     "precompiledReferences": ["nunit.framework.dll"],

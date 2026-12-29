@@ -1,97 +1,145 @@
+using System.Collections.Generic;
 using BharatTruck.Core;
 using UnityEngine;
 
 namespace BharatTruck.Vehicle
 {
     /// <summary>
-    /// Applies the drivetrain and steering models to the wheel colliders.
-    /// Knows nothing about where its inputs come from; callers use <see cref="SetInputs"/>.
+    /// Runs the <see cref="HeavyTruck"/> model on a Rigidbody: finds the ground under each wheel, applies the
+    /// tyre and spring forces, and poses the wheel meshes. Callers drive it with <see cref="SetInputs"/>.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     public sealed class TruckController : MonoBehaviour
     {
         [SerializeField] private TruckConfig config;
-        [SerializeField] private TruckWheel[] wheels = System.Array.Empty<TruckWheel>();
+        [Tooltip("Left then right for each axle, front to rear.")]
+        [SerializeField] private Transform[] wheelVisuals = System.Array.Empty<Transform>();
+        [Tooltip("Pivot at the cargo floor; its height follows the load.")]
+        [SerializeField] private Transform cargoVisual;
 
-        private const float AirDensity = 1.2f;
+        /// <summary>Built-in "Ignore Raycast" layer, so the truck never finds itself as ground.</summary>
+        public const int TruckLayer = 2;
+        private const float ProbeStart = 0.5f;
 
+        private readonly Dictionary<Collider, GroundSurface> surfaces = new Dictionary<Collider, GroundSurface>();
         private Rigidbody body;
-        private DrivetrainModel drivetrain;
-        private SteeringModel steering;
-        private float steerInput, throttleInput, brakeInput;
-        private int drivenCount, frontCount, rearCount;
+        private HeavyTruck truck;
+        private GroundHit[] ground;
+        private TruckControls controls;
+        private int loadIndex;
 
         /// <summary>Signed speed along the truck's nose, m/s.</summary>
         public float ForwardSpeed { get; private set; }
         public float SpeedKmh => Mathf.Abs(ForwardSpeed) * MathUtil.MpsToKmh;
-        public float EngineRpm => drivetrain?.EngineRpm ?? 0f;
-        public string GearLabel => drivetrain?.GearLabel ?? "-";
-        public DriveDirection Direction => drivetrain?.Direction ?? DriveDirection.Forward;
-        public float SteerAngle => steering?.Angle ?? 0f;
-        public bool IsBraking => brakeInput > 0.05f;
+        public float EngineRpm => truck?.EngineRpm ?? 0f;
+        public string GearLabel => truck?.GearLabel ?? "-";
+        public DriveDirection Direction => truck?.Direction ?? DriveDirection.Forward;
+        /// <summary>Degrees, positive = right.</summary>
+        public float SteerAngle => (truck?.SteerAngle ?? 0f) * Mathf.Rad2Deg;
+        public bool IsBraking => controls.Brake > 0.05f;
+        public bool EngineRunning => truck?.EngineRunning ?? false;
+        public bool IsAutomatic => truck?.Automatic ?? true;
+        public bool AbsActive => truck?.AbsActive ?? false;
+        public DifferentialMode Differential => truck?.Differential ?? DifferentialMode.LimitedSlip;
+        public string LoadLabel => config.physics.loads[loadIndex].label;
+        public float MassKg => body != null ? body.mass : 0f;
+        public SurfaceType Surface { get; private set; }
+        public int WheelCount => wheelVisuals.Length;
 
         public int GroundedWheelCount
         {
             get
             {
                 int count = 0;
-                foreach (TruckWheel wheel in wheels)
-                    if (wheel.collider.isGrounded) count++;
+                if (truck != null)
+                    foreach (WheelState wheel in truck.Wheels)
+                        if (wheel.Grounded) count++;
                 return count;
             }
         }
 
+        /// <summary>Largest slip ratio of any wheel, for the HUD and tests.</summary>
+        public float WheelSlip
+        {
+            get
+            {
+                float slip = 0f;
+                if (truck != null)
+                    foreach (WheelState wheel in truck.Wheels) slip = Mathf.Max(slip, Mathf.Abs(wheel.SlipRatio));
+                return slip;
+            }
+        }
+
         /// <summary>Used by the prefab builder.</summary>
-        public void Configure(TruckConfig truckConfig, TruckWheel[] truckWheels)
+        public void Configure(TruckConfig truckConfig, Transform[] visuals, Transform cargo)
         {
             config = truckConfig;
-            wheels = truckWheels;
+            wheelVisuals = visuals;
+            cargoVisual = cargo;
         }
 
         private void Awake()
         {
             body = GetComponent<Rigidbody>();
-            if (config == null || wheels.Length == 0)
+            if (config == null || wheelVisuals.Length != config.physics.axles.Length * 2)
             {
-                Debug.LogError("TruckController needs a TruckConfig and wheels.", this);
+                Debug.LogError("TruckController needs a TruckConfig and two wheels per axle.", this);
                 enabled = false;
                 return;
             }
+            foreach (Transform part in GetComponentsInChildren<Transform>(true)) part.gameObject.layer = TruckLayer;
 
-            drivetrain = new DrivetrainModel(config.drivetrain);
-            steering = new SteeringModel(config.steering);
-
-            body.mass = config.massKg;
-            body.centerOfMass = config.centreOfMass;
+            truck = new HeavyTruck(config.physics);
+            ground = new GroundHit[truck.Wheels.Length];
             body.linearDamping = 0f;
             body.angularDamping = 0.1f;
             body.interpolation = RigidbodyInterpolation.Interpolate;
-
-            foreach (TruckWheel wheel in wheels)
-            {
-                wheel.ApplyConfig(config);
-                if (wheel.drives) drivenCount++;
-                if (wheel.steers) frontCount++; else rearCount++;
-            }
-            // Extra substeps at low speed keep a heavy truck from creeping or jittering.
-            wheels[0].collider.ConfigureVehicleSubsteps(5f, 12, 8);
+            SetLoad(config.startLoad);
         }
 
-        public void SetInputs(float steer, float throttle, float brake)
+        public void SetInputs(float steer, float throttle, float brake, float clutch = 0f)
         {
-            steerInput = Mathf.Clamp(steer, -1f, 1f);
-            throttleInput = Mathf.Clamp01(throttle);
-            brakeInput = Mathf.Clamp01(brake);
+            controls.Steer = Mathf.Clamp(steer, -1f, 1f);
+            controls.Throttle = Mathf.Clamp01(throttle);
+            controls.Brake = Mathf.Clamp01(brake);
+            controls.Clutch = Mathf.Clamp01(clutch);
         }
 
         /// <returns>False when the truck must slow down before changing direction.</returns>
-        public bool TryToggleDirection()
+        public bool TryToggleDirection() => truck != null
+            && truck.TrySetDirection(Direction == DriveDirection.Forward ? DriveDirection.Reverse : DriveDirection.Forward);
+
+        public void ToggleTransmission() => truck?.SetAutomatic(!truck.Automatic);
+
+        /// <returns>False when refused: automatic mode, clutch not pressed, or the engine would over-rev.</returns>
+        public bool TryShift(int step) => truck != null && truck.TryShift(step, controls.Clutch);
+
+        public void CycleDifferential()
         {
-            if (drivetrain == null) return false;
-            DriveDirection next = drivetrain.Direction == DriveDirection.Forward
-                ? DriveDirection.Reverse
-                : DriveDirection.Forward;
-            return drivetrain.TrySetDirection(next, ForwardSpeed);
+            if (truck != null) truck.Differential = (DifferentialMode)(((int)truck.Differential + 1) % 3);
+        }
+
+        /// <returns>False while moving: cargo only changes when the truck is stopped.</returns>
+        public bool TryCycleLoad()
+        {
+            if (truck == null || SpeedKmh > 2f) return false;
+            SetLoad((loadIndex + 1) % config.physics.loads.Length);
+            return true;
+        }
+
+        public void SetLoad(int index)
+        {
+            loadIndex = Mathf.Clamp(index, 0, config.physics.loads.Length - 1);
+            float cargo = config.physics.loads[loadIndex].cargoKg;
+            truck.SetCargo(cargo);
+            MassProperties mass = truck.Mass;
+            body.mass = mass.Mass;
+            body.centerOfMass = ToUnity(mass.CentreOfMass);
+            body.inertiaTensorRotation = Quaternion.identity;
+            body.inertiaTensor = ToUnity(mass.Inertia);
+            if (cargoVisual == null) return;
+            cargoVisual.gameObject.SetActive(cargo > 0f);
+            cargoVisual.localScale = new Vector3(1f, Mathf.Max(0.05f, cargo / config.physics.ratedCargoKg), 1f);
         }
 
         /// <summary>Stops the truck and places it at a pose with first gear selected.</summary>
@@ -105,42 +153,72 @@ namespace BharatTruck.Vehicle
             body.rotation = rotation;
             ForwardSpeed = 0f;
             SetInputs(0f, 0f, 0f);
-            drivetrain?.Reset();
-            steering?.Reset();
+            truck?.Reset();
         }
 
         private void FixedUpdate()
         {
-            float dt = Time.fixedDeltaTime;
-            ForwardSpeed = Vector3.Dot(body.linearVelocity, transform.forward);
+            // Read the physics pose, not the interpolated transform.
+            Quaternion rotation = body.rotation;
+            Vector3 up = rotation * Vector3.up;
+            ProbeGround(body.position, rotation, up);
 
-            DrivetrainOutput output = drivetrain.Step(throttleInput, brakeInput, ForwardSpeed, dt);
-            steering.Step(steerInput, ForwardSpeed, dt);
-            steering.GetWheelAngles(out float leftAngle, out float rightAngle);
-
-            foreach (TruckWheel wheel in wheels)
+            var state = new BodyState
             {
-                float axleShare = wheel.steers
-                    ? config.frontBrakeShare / Mathf.Max(1, frontCount)
-                    : (1f - config.frontBrakeShare) / Mathf.Max(1, rearCount);
-                float brakeTorque = output.BrakeTorque * axleShare;
+                Position = ToCore(body.position + rotation * body.centerOfMass),
+                Right = ToCore(rotation * Vector3.right),
+                Up = ToCore(up),
+                Forward = ToCore(rotation * Vector3.forward),
+                Velocity = ToCore(body.linearVelocity),
+                AngularVelocity = ToCore(body.angularVelocity)
+            };
+            truck.Step(state, ground, controls, Time.fixedDeltaTime);
+            ForwardSpeed = truck.Speed;
 
-                if (wheel.drives)
-                {
-                    wheel.collider.motorTorque = output.DriveTorque / drivenCount;
-                    brakeTorque += output.EngineBrakeTorque / drivenCount;
-                }
-                if (wheel.steers) wheel.collider.steerAngle = wheel.isLeft ? leftAngle : rightAngle;
-                wheel.collider.brakeTorque = brakeTorque;
-            }
+            foreach (WheelState wheel in truck.Wheels)
+                if (wheel.Grounded) body.AddForceAtPosition(ToUnity(wheel.Force), ToUnity(wheel.ContactPoint));
 
             Vector3 velocity = body.linearVelocity;
-            body.AddForce(-0.5f * AirDensity * config.dragCoefficientArea * velocity.magnitude * velocity);
+            body.AddForce(-0.6f * config.physics.dragArea * velocity.magnitude * velocity);
+        }
+
+        private void ProbeGround(Vector3 position, Quaternion rotation, Vector3 up)
+        {
+            for (int i = 0; i < ground.Length; i++)
+            {
+                Vector3 hard = position + rotation * ToUnity(truck.HardPoint(truck.Wheels[i]));
+                // Starting above the hard point still finds ground when a hard landing bottoms out the springs.
+                bool found = Physics.Raycast(hard + up * ProbeStart, -up, out RaycastHit hit, truck.ProbeLength + ProbeStart,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                ground[i].Found = found && Vector3.Dot(hit.normal, up) > 0.3f;
+                if (!ground[i].Found) continue;
+                SurfaceType type = SurfaceOf(hit);
+                if (truck.Wheels[i].Drives) Surface = type;
+                ground[i].Distance = Mathf.Max(0.05f, hit.distance - ProbeStart);
+                ground[i].Normal = ToCore(hit.normal);
+                ground[i].Surface = Core.Surface.Of(type);
+            }
+        }
+
+        private SurfaceType SurfaceOf(in RaycastHit hit)
+        {
+            if (!surfaces.TryGetValue(hit.collider, out GroundSurface surface))
+                surfaces[hit.collider] = surface = hit.collider.GetComponent<GroundSurface>();
+            return surface != null ? surface.At(hit.point) : SurfaceType.Asphalt;
         }
 
         private void Update()
         {
-            foreach (TruckWheel wheel in wheels) wheel.SyncVisual();
+            for (int i = 0; i < wheelVisuals.Length; i++)
+            {
+                WheelState wheel = truck.Wheels[i];
+                wheelVisuals[i].localPosition = ToUnity(truck.WheelCentre(wheel));
+                wheelVisuals[i].localRotation = Quaternion.Euler(0f, wheel.Steer * Mathf.Rad2Deg, 0f)
+                                                * Quaternion.Euler(wheel.Angle * Mathf.Rad2Deg, 0f, 0f);
+            }
         }
+
+        private static Vec3 ToCore(Vector3 v) => new Vec3(v.x, v.y, v.z);
+        private static Vector3 ToUnity(Vec3 v) => new Vector3(v.X, v.Y, v.Z);
     }
 }

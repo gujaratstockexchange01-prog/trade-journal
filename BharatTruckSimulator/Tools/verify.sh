@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Full Stage 1 verification. Needs a licensed Unity 6000.3 editor with Android Build Support.
+# Full verification. Needs a licensed Unity 6000.3 editor with Android Build Support.
 # Usage: UNITY=/path/to/Unity Tools/verify.sh     (close the project in the editor first)
 set -euo pipefail
 : "${UNITY:?Set UNITY to the Unity editor executable}"
@@ -17,4 +17,4 @@ unity playmode -runTests -testPlatform PlayMode -testResults "$PWD/TestResults/p
 echo "4/4 Android APK"
 unity android -quit -executeMethod BharatTruck.Editor.AndroidBuilder.BuildDevelopmentApk
 ls -lh Builds/Android/*.apk
-echo "Stage 1 verified. Now install the APK on a phone and drive it."
+echo "All automated checks passed. Now install the APK on a phone and drive it."

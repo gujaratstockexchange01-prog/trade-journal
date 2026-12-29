@@ -9,6 +9,12 @@ namespace BharatTruck.Input
         public bool DirectionToggleDown => WasPressed(Key.R);
         public bool CameraSwitchDown => WasPressed(Key.C);
         public bool ResetDown => WasPressed(Key.Backspace);
+        public bool TransmissionDown => WasPressed(Key.M);
+        public bool ShiftUpDown => WasPressed(Key.E);
+        public bool ShiftDownDown => WasPressed(Key.Q);
+        public bool DifferentialDown => WasPressed(Key.F);
+        public bool LoadDown => WasPressed(Key.L);
+        public float Clutch => IsHeld(Key.LeftShift, Key.RightShift) ? 1f : 0f;
 
         public void Sample(out float steer, out float throttle, out float brake)
         {

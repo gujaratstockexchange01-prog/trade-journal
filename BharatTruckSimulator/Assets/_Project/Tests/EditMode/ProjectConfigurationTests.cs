@@ -43,7 +43,7 @@ namespace BharatTruck.Tests
             var truck = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/PrototypeTruck.prefab");
             Assert.That(truck, Is.Not.Null);
             Assert.That(GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(truck), Is.Zero);
-            Assert.That(truck.GetComponentsInChildren<WheelCollider>().Length, Is.EqualTo(4));
+            Assert.That(truck.GetComponent<BharatTruck.Vehicle.TruckController>().WheelCount, Is.EqualTo(4));
         }
     }
 }
