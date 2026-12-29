@@ -49,6 +49,8 @@ namespace BharatTruck.Vehicle
         public bool BodyRaised { get; set; }
         /// <summary>Cargo fell off (Kg) or broke on the truck (Broken) while driving; the number is the side it went to, -1 or 1.</summary>
         public event System.Action<CargoAmount, float> CargoDamaged;
+        /// <summary>The body hit something: how much it changed the speed in m/s, and what it was.</summary>
+        public event System.Action<float, Collider> Knocked;
         public string LoadLabel
         {
             get
@@ -242,7 +244,9 @@ namespace BharatTruck.Vehicle
         private void OnCollisionEnter(Collision collision)
         {
             // How much the collision changed the truck's own speed, so a cone costs nothing and a wall does.
-            CargoAmount hurt = Cargo.Hit(collision.impulse.magnitude / body.mass);
+            float change = collision.impulse.magnitude / body.mass;
+            Knocked?.Invoke(change, collision.collider);
+            CargoAmount hurt = Cargo.Hit(change);
             if (hurt.Kg <= 0f && hurt.Broken <= 0f) return;
             CargoChanged();
             CargoDamaged?.Invoke(hurt, Random.value < 0.5f ? -1f : 1f);

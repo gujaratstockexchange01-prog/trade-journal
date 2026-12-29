@@ -9,6 +9,7 @@ namespace BharatTruck.Tests
     internal sealed class HaulPilot
     {
         private readonly OffroadMap map;
+        private readonly WorldMap world; // null: the job stays on the trail
         private readonly HeavyTruckSpec spec;
         private readonly bool tips;
         private readonly float pace;
@@ -17,12 +18,23 @@ namespace BharatTruck.Tests
         public readonly HaulJob Job;
         public readonly CargoLoad Cargo;
 
-        public HaulPilot(OffroadMap map, TruckModelFile model, HaulOrder order, float pace = 1f)
+        public HaulPilot(OffroadMap map, TruckModelFile model, HaulOrder order, float pace = 1f, WorldMap world = null)
         {
+            this.world = world;
             this.map = map;
             this.pace = pace;
             spec = model.Spec;
             tips = model.Type != "Cargo";
+            if (world != null)
+            {
+                WorldMap.Spot first = SpotOf(order.From);
+                Job = new HaulJob(order, spec.ratedCargoKg, world.Route(first, SpotOf(order.To)).Length);
+                Cargo = new CargoLoad(order.Kind, spec.ratedCargoKg, spec.bay);
+                first.Distance -= 45f;
+                Vec3 lane = world.LanePose(first, true, out Vec3 ahead);
+                rig = new TruckRig(0f, world.Height, (x, z) => Surface.Of(world.SurfaceAt(x, z)), spec, lane.X, lane.Z, (float)Math.Atan2(ahead.X, ahead.Z)).Carry(Cargo).Settle();
+                return;
+            }
             float from = TrailAt(order.From), to = TrailAt(order.To);
             Job = new HaulJob(order, spec.ratedCargoKg, Math.Abs(to - from));
             Cargo = new CargoLoad(order.Kind, spec.ratedCargoKg, spec.bay);
@@ -34,6 +46,15 @@ namespace BharatTruck.Tests
             float heading = (float)Math.Atan2(f.X * direction, f.Z * direction);
             rig = new TruckRig(0f, map.Height, (x, z) => Surface.Of(map.SurfaceAt(x, z)), spec, pose.X, pose.Z, heading, pose.Y - map.Height(pose.X, pose.Z)).Carry(Cargo).Settle();
         }
+
+        private WorldMap.Spot SpotOf(string yard)
+        {
+            Vec3 c = map.YardOf(yard).Centre;
+            return world.Locate(c.X, c.Z);
+        }
+
+        public float Seconds => rig.Time;
+        public float LowestUp => rig.LowestUp;
 
         private float TrailAt(string yard)
         {
@@ -98,15 +119,34 @@ namespace BharatTruck.Tests
         {
             OffroadMap.Yard yard = map.YardOf(id);
             var path = new List<Vec3>(); // x, z and the speed in y
-            float at = map.NearestTrail(rig.Position.X, rig.Position.Z, out _), end = TrailAt(id), direction = Math.Sign(end - at);
-            Vec3 ahead = yard.Forward * direction;
             const float approach = 26f;
-            for (float s = at + direction * 6f; direction * (end - direction * approach - s) > 0f; s += direction * 2f)
+            Vec3 ahead;
+            if (world != null)
+            {
+                RoutePlan plan = world.Route(world.Locate(rig.Position.X, rig.Position.Z), SpotOf(id));
+                RoutePlan.Leg final = plan.Legs[plan.Legs.Count - 1];
+                final.Edge.Road.At(final.To, 0f, out Vec3 arriving);
+                ahead = yard.Forward * (Vec3.Dot(arriving * final.Direction, yard.Forward) < 0f ? -1f : 1f);
+                WorldPilot.Path(world, plan, path, pace, plan.Length - approach);
+            }
+            else ahead = AlongTrail(id, path, approach);
+
+            Finish();
+
+            Vec3 AlongTrail(string goal, List<Vec3> points, float early)
+            {
+            float at = map.NearestTrail(rig.Position.X, rig.Position.Z, out _), end = TrailAt(goal), direction = Math.Sign(end - at);
+            for (float s = at + direction * 6f; direction * (end - direction * early - s) > 0f; s += direction * 2f)
             {
                 Vec3 p = map.TrailPoint(s, out _);
                 string section = map.SectionAt(s).Id;
-                path.Add(new Vec3(p.X, (section == "rock" ? 2.4f : section == "mud" ? 6f : 7f) * pace, p.Z));
+                points.Add(new Vec3(p.X, (section == "rock" ? 2.4f : section == "mud" ? 6f : 7f) * pace, p.Z));
             }
+            return yard.Forward * direction;
+            }
+
+            void Finish()
+            {
             Vec3 last = path.Count > 0 ? new Vec3(path[path.Count - 1].X, 0f, path[path.Count - 1].Z) : new Vec3(rig.Position.X, 0f, rig.Position.Z);
             Vec3 centre = new Vec3(yard.Centre.X, 0f, yard.Centre.Z);
             float side = Vec3.Dot(last - centre, yard.Out);
@@ -136,7 +176,8 @@ namespace BharatTruck.Tests
                 still = Math.Abs(rig.Truck.Speed) < 0.1f ? still + TruckRig.Dt : 0f;
                 if (there && still > 1f) return;
                 Assert.That(still, Is.LessThan(8f), $"stuck on the way to {id} at {position.X:0}, {position.Z:0}");
-                Assert.That(time, Is.LessThan(600f), "arrives");
+                Assert.That(time, Is.LessThan(1500f), "arrives");
+            }
             }
         }
 

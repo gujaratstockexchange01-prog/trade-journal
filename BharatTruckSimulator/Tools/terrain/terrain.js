@@ -4,7 +4,7 @@
  * the tests and the Unity export all read this one description. Call with three.js and TruckPhysics.
  * Axes: +y up. Along a path, a positive offset is to the left of the direction of travel (+x when heading +z).
  */
-const BharatLand = (T, P) => {
+const BharatLand = (T, P, Roads) => {
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -21,6 +21,11 @@ const SITES = {
   farm: { n: 'Kisan Mandi, Kachcha Raasta', trail: 'mud', at: .93, side: -1 }, hill: { n: 'Pahadi Patthar Khadan', trail: 'hill', at: .43, side: 1, load: 1 },
   pit: { n: 'Khuli Ret Khadan', trail: 'sand', at: .2, side: -1, load: 1 }
 };
+// Yards of the open world: `net` is the road they stand on, `near` a point of it.
+if (Roads) Object.assign(SITES, {
+  marble: { n: 'Makrana Marble Khadan', net: 'khadan', near: [1000, 480], side: -1, load: 1 }, bhatta: { n: 'Sonpur Eent Bhatta', net: 'paschim', near: [-900, -150], side: 1, load: 1 },
+  flyover: { n: 'NH-48 Flyover Nirman', net: 'nh48', near: [1500, -760], side: 1 }, tower: { n: 'Devgarh Tower Site', net: 'purab', near: [1400, 40], side: -1 }, school: { n: 'Pahadgaon School Nirman', net: 'ring', near: [-820, 1560], side: 1 }
+});
 
 // ---------- main road ----------
 const CP = [[0,0,-330],[170,0,-340],[330,2,-250],[380,6,-90],[330,14,60],[380,22,190],[270,26,330],[110,20,290],[20,10,360],[-140,3,350],[-300,0,270],[-250,0,110],[-350,0,-20],[-330,0,-200],[-170,0,-270]];
@@ -52,11 +57,13 @@ function nearTrail(x, z) { let best = 1e9, bi = 0; for (let i = 0; i <= TN; i++)
 { let from = 0; for (const c of SECTIONS) { const [x, , z] = TP[c.to]; c.from = from; c.end = from = c.to === TP.length - 1 ? TL : nearTrail(x, z).s; } }
 const section = s => SECTIONS.find(c => s < c.end) || SECTIONS[5];
 
+const net = Roads ? Roads(T, { onRoad, RL }) : null;
 for (const s of Object.values(SITES)) {
-  if (s.trail) { const c = SECTIONS.find(q => q.id === s.trail); s.ts = lerp(c.from, c.end, s.at); Object.assign(s, onTrail(s.ts, s.side * 22)); s.s = nearest(s.x, s.z).s; s.on = (ds, off) => onTrail(s.ts + ds, off); }
+  if (s.net) { const r = net.road[s.net]; s.rs = r.find(...s.near); Object.assign(s, r.on(s.rs, s.side * (r.half + 20))); s.s = nearest(s.x, s.z).s; s.on = (ds, off) => r.on(s.rs + ds, off); net.FLATS.push({ r, s: s.rs, len: 40, w: r.half + 46 }); }
+  else if (s.trail) { const c = SECTIONS.find(q => q.id === s.trail); s.ts = lerp(c.from, c.end, s.at); Object.assign(s, onTrail(s.ts, s.side * 22)); s.s = nearest(s.x, s.z).s; s.on = (ds, off) => onTrail(s.ts + ds, off); }
   else { Object.assign(s, onRoad(s.t * RL, s.side * 25), { s: s.t * RL }); s.on = (ds, off) => onRoad(s.s + ds, off); }
 }
-const SITE_LIST = Object.values(SITES), PIT = { x: 226, z: 232, floor: 9, depth: 11 };
+const SITE_LIST = Object.values(SITES).filter(s => !s.net), PIT = { x: 226, z: 232, floor: 9, depth: 11 };
 
 // ---------- test strips ----------
 const TEST = { x: 30, z: -150, hx: 50, hz: 90, y: 1.5 }, STRIPS = [['Sapaat sadak', 'road', 0x57565a], ['Chadhai 12% aur 18%', 'road', 0x6d675f], ['Ret', 'sand', 0xe0bf78], ['Khadde', 'dirt', 0x94643c]];
@@ -90,7 +97,8 @@ const regional = (x, z) => { const u = clamp((x - ORG) / RC, 0, RN - 1e-6), v = 
 const bench = e => { const f = clamp((e - 34) / 24, 0, 1) * 3, i = Math.floor(f); return (i + smooth(.45, 1, f - i)) / 3; };
 
 /** Shape of the land without wheel-scale detail. */
-function height(x, z) {
+function height(x, z) { const y = valley(x, z); return net ? net.join(x, z, y, roadNear(x, z, cellAt(x, z))) : y; }
+function valley(x, z) {
   const c = cellAt(x, z), n = roadNear(x, z, c), t = trailNear(x, z, c); let y = lerp(n.y, regional(x, z), smooth(12, 45, n.d)), d = Math.min(n.d, t.d);
   y = lerp(y, t.y, (1 - smooth(9, 52, t.d)) * smooth(7, 18, n.d));
   for (const s of SITE_LIST) d = Math.min(d, Math.hypot(x - s.x, z - s.z) - 20);
@@ -191,6 +199,6 @@ class Grid {
 }
 const testGrid = new Grid(TEST.x - TEST.hx, TEST.z - TEST.hz, TEST.hx * 2, TEST.hz * 2, 1.25, testShape);
 const offTrail = (x, z) => nearTrail(x, z).d;
-return { SITES, PIT, SECTIONS, SURF, TEST, STRIPS, testGap, testStrip, testGrid, N, RL, STEP, road, onRoad, nearest, TL, TS, trail, onTrail, nearTrail, joinA: A.s, joinB: B.s, roadAt: (x, z) => roadNear(x, z, cellAt(x, z)), trailAt: (x, z) => trailNear(x, z, cellAt(x, z)), offTrail, section, cover, height, land, groundY, field, padWeight, noise, PUDDLES, ROCKS, BOULDERS, dome, grid: { CN, C, ORG, F, dense, fine, coarse, DROP } };
+return { net, SITES, PIT, SECTIONS, SURF, TEST, STRIPS, testGap, testStrip, testGrid, N, RL, STEP, road, onRoad, nearest, TL, TS, trail, onTrail, nearTrail, joinA: A.s, joinB: B.s, roadAt: (x, z) => roadNear(x, z, cellAt(x, z)), trailAt: (x, z) => trailNear(x, z, cellAt(x, z)), offTrail, section, cover, height, land, groundY, field, padWeight, noise, PUDDLES, ROCKS, BOULDERS, dome, grid: { CN, C, ORG, F, dense, fine, coarse, DROP } };
 };
 if (typeof module !== 'undefined') module.exports = BharatLand;

@@ -35,11 +35,20 @@ namespace BharatTruck.UI
         [SerializeField] private HaulPanel haulPanel;
         [SerializeField] private Button jobsButton, actionButton;
         [SerializeField] private Text hintText, messageText;
+        [SerializeField] private OpenWorld world;
+        [SerializeField] private WorldStreamer streamer;
+        [SerializeField] private WorldTraffic traffic;
+        [SerializeField] private WorldServices services;
+        [SerializeField] private Navigator navigator;
+        [SerializeField] private MapView minimap;
+        [SerializeField] private MapPanel mapPanel;
+        [SerializeField] private Button mapButton;
+        [SerializeField] private Text wayText, careText;
 
         private Text directionLabel, cameraLabel, qualityLabel, transmissionLabel, differentialLabel, loadLabel, lightsLabel, tipLabel, travelLabel, actionLabel, jobsLabel;
         private HaulJob slipShown;
         private float openBoardAt = float.MaxValue;
-        private int shownSpeed = -1, shownRpm = -1;
+        private int shownSpeed = -1, shownRpm = -1, shownFuel = -1, shownCondition = -1;
         private string shownGear;
 
         public void Configure(PlayerSpawner playerSpawner, CameraSwitcher switcher, GraphicsQualityManager quality,
@@ -92,6 +101,24 @@ namespace BharatTruck.UI
             messageText = message;
         }
 
+        public void ConfigureWorld(OpenWorld openWorld, WorldStreamer land, WorldTraffic vehicles, WorldServices roadside, Navigator guide,
+            MapView smallMap, MapPanel bigMap, Button openMap, Text way, Text care)
+        {
+            world = openWorld;
+            streamer = land;
+            traffic = vehicles;
+            services = roadside;
+            navigator = guide;
+            minimap = smallMap;
+            mapPanel = bigMap;
+            mapButton = openMap;
+            wayText = way;
+            careText = care;
+        }
+
+        private void OnEnable() => services.GarageWanted += garage.Open;
+        private void OnDisable() => services.GarageWanted -= garage.Open;
+
         private void Awake()
         {
             directionLabel = directionButton.GetComponentInChildren<Text>();
@@ -120,7 +147,12 @@ namespace BharatTruck.UI
             tipButton.onClick.AddListener(spawner.ToggleTip);
             travelButton.onClick.AddListener(spawner.Travel);
             jobsButton.onClick.AddListener(haulPanel.Open);
-            actionButton.onClick.AddListener(haul.Act);
+            actionButton.onClick.AddListener(() =>
+            {
+                if (haul.ActionLabel != null) haul.Act();
+                else services.Act();
+            });
+            mapButton.onClick.AddListener(mapPanel.Open);
         }
 
         private void Update()
@@ -140,6 +172,9 @@ namespace BharatTruck.UI
 
             spawner.LiveMirrors = graphics.Current != GraphicsTier.Low;
             effects.Budget = graphics.Current switch { GraphicsTier.Low => 0.35f, GraphicsTier.Medium => 0.7f, _ => 1f };
+            bool low = graphics.Current == GraphicsTier.Low;
+            streamer.PlantRange = low ? 240f : 380f;
+            traffic.Limit = low ? 11 : 18;
             travelLabel.text = spawner.Place switch
             {
                 0 => "AT: VILLAGE", 1 => "AT: GRAVEL", 2 => "AT: MUD", 3 => "AT: ROCKS", 4 => "AT: HILL", 5 => "AT: SAND PIT",
@@ -149,6 +184,7 @@ namespace BharatTruck.UI
             TruckController truck = spawner.Truck;
             if (truck == null) return;
             ShowHaulage();
+            ShowWorld(truck);
             directionLabel.text = truck.Direction == DriveDirection.Reverse ? "REVERSE" : "DRIVE";
             transmissionLabel.text = truck.IsAutomatic ? "AUTO" : "MANUAL";
             differentialLabel.text = truck.Differential switch
@@ -192,8 +228,9 @@ namespace BharatTruck.UI
             jobsLabel.text = haul.Job != null ? "JOB" : "JOBS";
             hintText.text = haul.Hint;
             messageText.text = haul.Message;
-            SetVisible(actionButton.gameObject, haul.ActionLabel != null);
-            if (haul.ActionLabel != null) actionLabel.text = haul.ActionLabel;
+            string action = haul.ActionLabel ?? services.ActionLabel;
+            SetVisible(actionButton.gameObject, action != null);
+            if (action != null) actionLabel.text = action;
 
             // The board opens by itself with the slip, a moment after a delivery.
             if (haul.LastJob != slipShown)
@@ -204,6 +241,22 @@ namespace BharatTruck.UI
             if (Time.time < openBoardAt) return;
             openBoardAt = float.MaxValue;
             if (haul.Job == null && !spawner.ControlsLocked) haulPanel.Open();
+        }
+
+        private void ShowWorld(TruckController truck)
+        {
+            bool inWorld = world.Contains(truck.transform.position);
+            SetVisible(minimap.gameObject, inWorld);
+            if (inWorld) minimap.Show(world.Map, world.ToMap(truck.transform.position), truck.transform.eulerAngles.y, navigator.Way, navigator.Goal);
+            wayText.text = navigator.Advice;
+
+            TruckCare care = services.Care;
+            int fuel = Mathf.CeilToInt(care.Fuel), condition = Mathf.RoundToInt(care.Condition);
+            if (fuel == shownFuel && condition == shownCondition) return;
+            shownFuel = fuel;
+            shownCondition = condition;
+            careText.text = "DIESEL " + fuel + "%" + (condition < 90 ? "   CONDITION " + condition + "%" : string.Empty);
+            careText.color = fuel < 15 || condition < TruckCare.Worn ? new Color(1f, 0.4f, 0.3f) : Color.white;
         }
 
         private static void SetVisible(GameObject item, bool visible)

@@ -23,7 +23,12 @@ namespace BharatTruck.Core
             new HaulOrder("HILL GRAVEL", CargoKind.Gravel, 9000f, 30000f, "hill", "pit"),
             new HaulOrder("HILL BOULDERS", CargoKind.Rocks, 9400f, 44000f, "hill", "farm"),
             new HaulOrder("BRICKS UPHILL", CargoKind.Bricks, 8000f, 40000f, "farm", "hill"),
-            new HaulOrder("CEMENT TO PIT", CargoKind.Cement, 8000f, 48000f, "farm", "pit")
+            new HaulOrder("CEMENT TO PIT", CargoKind.Cement, 8000f, 48000f, "farm", "pit"),
+            // Between yards of the open world: longer trips.
+            new HaulOrder("FLYOVER GRAVEL", CargoKind.Gravel, 9400f, 64000f, "marble", "flyover"),
+            new HaulOrder("MARBLE BLOCKS", CargoKind.Rocks, 9400f, 78000f, "marble", "tower"),
+            new HaulOrder("SCHOOL BRICKS", CargoKind.Bricks, 8500f, 88000f, "bhatta", "school"),
+            new HaulOrder("TOWER CEMENT", CargoKind.Cement, 8500f, 82000f, "farm", "tower")
         };
 
         /// <summary>Bigger trucks carry more per trip and are paid for it.</summary>

@@ -6,7 +6,7 @@ using NUnit.Framework;
 
 internal static class OfflineTestRunner
 {
-    /// <summary>Arguments: shard index and shard count, so test processes can share the work.</summary>
+    /// <summary>Arguments: shard index and shard count, so test processes can share the work, and a part of the names to run.</summary>
     private static int Main(string[] args)
     {
         int passed = 0, failed = 0, index = 0;
@@ -18,8 +18,8 @@ internal static class OfflineTestRunner
             if (cases.Length == 0 && method.GetCustomAttribute<TestAttribute>() != null) cases = new[] { new object[0] };
             foreach (object[] arguments in cases)
             {
-                if (index++ % shards != shard) continue;
                 string name = type.Name + "." + method.Name + "(" + string.Join(", ", arguments) + ")";
+                if ((args.Length > 2 && !name.Contains(args[2])) || index++ % shards != shard) continue;
                 try
                 {
                     object fixture = Activator.CreateInstance(type);

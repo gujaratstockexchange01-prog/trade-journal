@@ -259,13 +259,14 @@ namespace BharatTruck.Tests
         [Test]
         public void Yards_AreLevel_AndEveryOrderHasBoth()
         {
-            Assert.That(Map.Yards.Select(y => y.Id).OrderBy(i => i).ToArray(), Is.EqualTo(new[] { "farm", "hill", "pit" }));
+            Assert.That(Map.Yards.Select(y => y.Id).OrderBy(i => i).ToArray(), Is.EqualTo(new[] { "bhatta", "farm", "flyover", "hill", "marble", "pit", "school", "tower" }));
             foreach (HaulOrder order in HaulOrder.All)
                 Assert.That(order.From != order.To && Map.Yards.Any(y => y.Id == order.From) && Map.Yards.Any(y => y.Id == order.To), order.Name);
             Assert.That(HaulOrder.All.Select(o => o.Kind).Distinct().Count(), Is.EqualTo(Kinds.Length), "every material is carried");
             foreach (OffroadMap.Yard yard in Map.Yards)
             {
                 Assert.That(Math.Abs(Vec3.Dot(yard.Forward, yard.Out)), Is.LessThan(0.01f));
+                if (Math.Abs(yard.Centre.X) > Map.Size / 2f || Math.Abs(yard.Centre.Z) > Map.Size / 2f) continue; // in the open world, see WorldTests
                 for (float along = -HaulYard.ZoneHalfLength; along <= HaulYard.ZoneHalfLength; along += 1f)
                 for (float across = -HaulYard.ZoneHalfWidth; across <= HaulYard.ZoneHalfWidth; across += 1f)
                 {

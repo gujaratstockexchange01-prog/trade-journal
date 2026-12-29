@@ -13,6 +13,9 @@ namespace BharatTruck.World
         [SerializeField] private VehicleInputHub input;
         [SerializeField] private CameraSwitcher cameraSwitcher;
         [SerializeField] private OffroadArea offroad;
+        [SerializeField] private OpenWorld world;
+        [SerializeField] private WorldStreamer streamer;
+        [SerializeField] private WorldTraffic traffic;
         [SerializeField] private float fallRespawnY = -10f;
 
         private bool mirrorsShown;
@@ -24,9 +27,9 @@ namespace BharatTruck.World
         public TruckVisuals Visuals { get; private set; }
         public TruckCatalogue Catalogue => catalogue;
         public int SelectedIndex { get; private set; }
-        /// <summary>Off-road section the player last travelled to, or -1 on the test ground.</summary>
+        /// <summary>Off-road section the player last travelled to, or -1 anywhere else.</summary>
         public int Place { get; private set; } = -1;
-        public string PlaceName => Place < 0 ? "test ground" : offroad.Map.Sections[Place].Id;
+        public string PlaceName => Place < 0 ? "road" : offroad.Map.Sections[Place].Id;
         /// <summary>True while a menu is open: the truck is held on its brakes.</summary>
         public bool ControlsLocked { get; set; }
         /// <summary>True during a haulage job: the load presets are off then.</summary>
@@ -44,15 +47,28 @@ namespace BharatTruck.World
 
         public void ConfigureOffroad(OffroadArea area) => offroad = area;
 
+        public void ConfigureWorld(OpenWorld openWorld, WorldStreamer land, WorldTraffic vehicles)
+        {
+            world = openWorld;
+            streamer = land;
+            traffic = vehicles;
+        }
+
+        /// <summary>Share of the engine's power that diesel and wear leave, 0 to 1.</summary>
+        public float Power { get; set; } = 1f;
+        /// <summary>The driver's right foot, 0 to 1.</summary>
+        public float Throttle { get; private set; }
+
         private void Start()
         {
             string saved = GarageStore.Truck;
             SelectTruck(Mathf.Max(0, System.Array.FindIndex(catalogue.trucks, t => t.id == saved)));
         }
 
-        /// <summary>Replaces the truck with another from the catalogue, parked at the place last travelled to.</summary>
+        /// <summary>Replaces the truck with another from the catalogue, on the road closest to where the old one stood.</summary>
         public void SelectTruck(int index)
         {
+            Pose park = Truck == null ? new Pose(spawnPoint.position, spawnPoint.rotation) : NearestPose();
             bool lights = Visuals != null && Visuals.LightsOn;
             if (Truck != null)
             {
@@ -61,7 +77,6 @@ namespace BharatTruck.World
             }
             SelectedIndex = index;
             TruckCatalogue.Entry entry = catalogue.trucks[index];
-            Pose park = Place < 0 ? new Pose(spawnPoint.position, spawnPoint.rotation) : offroad.SectionPose(Place);
             Truck = Instantiate(entry.prefab, park.position, park.rotation);
             Truck.name = "PlayerTruck";
             Visuals = Truck.GetComponent<TruckVisuals>();
@@ -146,12 +161,25 @@ namespace BharatTruck.World
             if (Truck != null && !CargoLocked) Truck.TryCycleLoad();
         }
 
-        /// <summary>Back to the spawn point, or to the nearest point of the trail when off-road.</summary>
+        /// <summary>Back to the spawn point, or in the open world to the nearest road.</summary>
         public void Respawn()
         {
             if (Truck == null) return;
+            Park(NearestPose());
+        }
+
+        private Pose NearestPose()
+        {
             Vector3 at = Truck.transform.position;
-            Park(offroad.Contains(at) ? offroad.NearestPose(at) : new Pose(spawnPoint.position, spawnPoint.rotation));
+            return world.Contains(at) ? world.NearestPose(at, Truck.transform.forward) : new Pose(spawnPoint.position, spawnPoint.rotation);
+        }
+
+        /// <summary>Goes to a place on the map: onto the road beside it.</summary>
+        public void TravelTo(Core.WorldMap.Place place)
+        {
+            if (Truck == null) return;
+            Place = -1;
+            Park(world.NearestPose(world.ToWorld(place.Position), Vector3.forward));
         }
 
         /// <summary>Takes the truck to the next off-road section, and after the last one back to the test ground.</summary>
@@ -162,17 +190,21 @@ namespace BharatTruck.World
             Park(Place < 0 ? new Pose(spawnPoint.position, spawnPoint.rotation) : offroad.SectionPose(Place));
         }
 
-        /// <summary>Puts the truck on the trail a little before a work yard.</summary>
+        /// <summary>Puts the truck on the road or trail a little before a work yard.</summary>
         public void TravelToYard(string yard)
         {
-            Pose pose = offroad.YardApproach(yard, out int section);
+            int section = -1;
+            bool inValley = offroad.Contains(offroad.ToWorld(offroad.Map.YardOf(yard).Centre));
+            Pose pose = inValley ? offroad.YardApproach(yard, out section) : world.YardApproach(yard);
             Place = section;
             Park(pose);
         }
 
         private void Park(Pose pose)
         {
+            if (world.Contains(pose.position)) streamer.LoadAround(pose.position); // there must be ground to land on
             Truck.Teleport(pose.position, pose.rotation);
+            traffic.Gather(pose.position);
             cameraSwitcher.SnapToTarget();
         }
 
@@ -180,7 +212,8 @@ namespace BharatTruck.World
         {
             if (Truck == null) return;
             if (ControlsLocked) Truck.SetInputs(0f, 0f, 1f, 1f);
-            else Truck.SetInputs(input.Steer, input.Throttle, input.Brake, input.Clutch);
+            else Truck.SetInputs(input.Steer, input.Throttle * Power, input.Brake, input.Clutch);
+            Throttle = ControlsLocked ? 0f : input.Throttle;
             bool cabin = cameraSwitcher.Mode == CameraMode.Cabin && !cameraSwitcher.IsOrbiting && LiveMirrors;
             if (cabin != mirrorsShown || mirrorOwner != Visuals)
             {

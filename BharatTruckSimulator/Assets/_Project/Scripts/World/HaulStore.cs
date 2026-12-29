@@ -7,7 +7,10 @@ namespace BharatTruck.World
     {
         private const string MoneyKey = "haul.money", TripsKey = "haul.trips", TonnesKey = "haul.tonnes";
 
-        public static int Money => PlayerPrefs.GetInt(MoneyKey, 0);
+        /// <summary>Enough for the first tanks of diesel.</summary>
+        public const int StartingMoney = 45000;
+
+        public static int Money => PlayerPrefs.GetInt(MoneyKey, StartingMoney);
         public static int Trips => PlayerPrefs.GetInt(TripsKey, 0);
         public static float Tonnes => PlayerPrefs.GetFloat(TonnesKey, 0f);
 
@@ -18,5 +21,7 @@ namespace BharatTruck.World
             PlayerPrefs.SetFloat(TonnesKey, Tonnes + kg / 1000f);
             PlayerPrefs.Save();
         }
+
+        public static void Spend(int rupees) => PlayerPrefs.SetInt(MoneyKey, Mathf.Max(0, Money - rupees));
     }
 }

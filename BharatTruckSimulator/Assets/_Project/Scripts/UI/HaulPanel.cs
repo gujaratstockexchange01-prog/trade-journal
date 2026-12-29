@@ -77,7 +77,7 @@ namespace BharatTruck.UI
                     $"{order.Name}   {Rupees(order.PayFor(rated))}\n{cargo.Name} {HaulDirector.Tonnes(order.KgFor(rated))}, {order.From.ToUpperInvariant()} TO {order.To.ToUpperInvariant()}{warning}";
             }
             cancelButton.gameObject.SetActive(director.Job != null);
-            earningsText.text = $"EARNED {Rupees(HaulStore.Money)}   {HaulStore.Trips} DELIVERIES   {HaulDirector.Tonnes(HaulStore.Tonnes * 1000f)}";
+            earningsText.text = $"MONEY {Rupees(HaulStore.Money)}   {HaulStore.Trips} DELIVERIES   {HaulDirector.Tonnes(HaulStore.Tonnes * 1000f)}";
             slipText.text = Slip();
         }
 

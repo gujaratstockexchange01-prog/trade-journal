@@ -7,7 +7,7 @@ using UnityEngine;
 namespace BharatTruck.World
 {
     /// <summary>
-    /// Runs haulage jobs in the valley: the digger fills the truck, the player drives, the cargo is unloaded in the
+    /// Runs haulage jobs between the yards of the valley and the open world: the digger fills the truck, the player drives, the cargo is unloaded in the
     /// marked zone and the site pays. The rules are in Core (<see cref="HaulJob"/>, <see cref="CargoLoad"/>).
     /// </summary>
     public sealed class HaulDirector : MonoBehaviour
@@ -18,6 +18,7 @@ namespace BharatTruck.World
         [SerializeField] private PlayerSpawner spawner;
         [SerializeField] private VehicleInputHub input;
         [SerializeField] private OffroadArea offroad;
+        [SerializeField] private OpenWorld world;
         [SerializeField] private WheelEffects effects;
         [Tooltip("In the order of the yards in the map.")]
         [SerializeField] private Excavator[] excavators;
@@ -34,7 +35,7 @@ namespace BharatTruck.World
         private List<Vec3> reachable = new List<Vec3>();
         private bool unloadingByHand;
         private int nextHeap;
-        private float nextLook, messageUntil, confirmUntil, warnAgain, hurtSinceWarning, spillOwed;
+        private float nextLook, messageUntil, confirmUntil, warnAgain, nextWay, way, hurtSinceWarning, spillOwed;
         private string shownGoal;
 
         public HaulJob Job { get; private set; }
@@ -48,12 +49,13 @@ namespace BharatTruck.World
         public string ActionLabel { get; private set; }
         public bool Busy => loading != null || unloadingByHand;
 
-        public void Configure(PlayerSpawner player, VehicleInputHub hub, OffroadArea area, WheelEffects wheelEffects, Excavator[] diggers,
+        public void Configure(PlayerSpawner player, VehicleInputHub hub, OffroadArea area, OpenWorld openWorld, WheelEffects wheelEffects, Excavator[] diggers,
             LineRenderer zoneLine, LineRenderer beaconLine, Mesh heap, Material heapLook)
         {
             spawner = player;
             input = hub;
             offroad = area;
+            world = openWorld;
             effects = wheelEffects;
             excavators = diggers;
             zone = zoneLine;
@@ -74,13 +76,13 @@ namespace BharatTruck.World
             if (truck == null) return;
             CancelJob();
             HaulOrder chosen = HaulOrder.All[order];
-            float distance = Mathf.Abs(TrailOf(chosen.From) - TrailOf(chosen.To));
+            float distance = world.RoadDistance(YardCentre(chosen.From), YardCentre(chosen.To));
             Job = new HaulJob(chosen, truck.Spec.ratedCargoKg, distance);
             truck.Carry(truck.EmptyLoad(chosen.Kind));
             spawner.CargoLocked = true;
             excavators[YardIndex(chosen.From)].SetMaterial(chosen.Kind);
             spawner.TravelToYard(chosen.From);
-            hurtSinceWarning = 0f;
+            hurtSinceWarning = nextWay = 0f;
             Say("GO TO THE DIGGER");
             nextLook = 0f;
         }
@@ -167,10 +169,14 @@ namespace BharatTruck.World
                 if (!Job.Loaded) return reachable.Count > 1 ? "PRESS LOAD CARGO" : straight < 13f && !still ? "STOP HERE" : "PARK BESIDE THE DIGGER";
                 return !InGoalZone ? "BRING THE TAIL INTO THE ZONE" : still ? "UNLOAD NOW" : "STOP HERE";
             }
-            float way = Mathf.Max(straight, Mathf.Abs(offroad.TrailDistance(truck.transform.position) - TrailOf(Job.Goal)));
+            if (Time.time >= nextWay)
+            {
+                nextWay = Time.time + 1f;
+                way = world.RoadDistance(truck.transform.position, centre);
+            }
             int left = Mathf.FloorToInt(Job.BonusSeconds - Job.Time);
             string bonus = left > 0 ? $"   BONUS {left / 60}:{left % 60:00}" : string.Empty;
-            return $"{Job.Goal.ToUpperInvariant()} YARD {Mathf.RoundToInt(way / 10f) * 10} m{bonus}";
+            return $"{Job.Goal.ToUpperInvariant()} YARD {RoutePlan.Metres(Mathf.Max(straight, way))}{bonus}";
         }
 
         private void FixedUpdate()
@@ -216,6 +222,7 @@ namespace BharatTruck.World
                 bool any = truck.Cargo.Kg >= 1f;
                 StopLoading();
                 if (any) Job.FinishLoading();
+                nextWay = 0f;
                 Say("LOADING STOPPED");
                 return;
             }
@@ -233,6 +240,7 @@ namespace BharatTruck.World
             if (!loading.Finished) return;
             bool full = loading.Brimming;
             StopLoading();
+            nextWay = 0f;
             float share = truck.Cargo.Kg / truck.Cargo.RatedKg;
             Say(Tonnes(truck.Cargo.Kg) + " LOADED. " + (full ? "BODY IS FULL. " : string.Empty)
                 + (share > HaulJob.FreeOverload ? "OVERLOADED: YOU WILL BE FINED" : share > 1.01f ? "OVERLOADED: DRIVE GENTLY"
@@ -343,7 +351,6 @@ namespace BharatTruck.World
 
         private int YardIndex(string id) => System.Array.FindIndex(offroad.Map.Yards, y => y.Id == id);
         private Vector3 YardCentre(string id) => offroad.ToWorld(offroad.Map.YardOf(id).Centre);
-        private float TrailOf(string id) => offroad.TrailDistance(YardCentre(id));
 
         /// <summary>Paints the zone on the ground of the goal yard, with a light column above it.</summary>
         private void ShowGoal(string id)
@@ -372,7 +379,7 @@ namespace BharatTruck.World
                 {
                     float t = i / (float)steps;
                     Vec3 p = yard.Centre + yard.Out * (Mathf.Lerp(a0, a1, t) * HaulYard.ZoneHalfWidth) + yard.Forward * (Mathf.Lerp(l0, l1, t) * HaulYard.ZoneHalfLength);
-                    p.Y = offroad.Map.Height(p.X, p.Z) + 0.07f;
+                    p.Y = world.Map.Height(p.X, p.Z) + 0.07f;
                     points.Add(offroad.ToWorld(p));
                 }
             }

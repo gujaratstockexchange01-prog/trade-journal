@@ -1,6 +1,6 @@
 # Bharat Truck Simulator
 
-Standalone Unity 6 (6000.3 LTS) URP project for Android. **Stage 1: drivable prototype. Stage 2: heavy-truck physics. Stage 3: six Indian heavy trucks and a garage. Stage 4: off-road valley. Stage 5: material haulage.**
+Standalone Unity 6 (6000.3 LTS) URP project for Android. **Stage 1: drivable prototype. Stage 2: heavy-truck physics. Stage 3: six Indian heavy trucks and a garage. Stage 4: off-road valley. Stage 5: material haulage. Stage 6: open world.**
 It shares a repository with Trade Journal but nothing else.
 
 ## Status
@@ -8,9 +8,9 @@ It shares a repository with Trade Journal but nothing else.
 | Check | Result |
 |---|---|
 | All scripts compile with Unity 6000.3.28f1's compiler (editor and Android IL2CPP profiles) | Passed |
-| 126 engine-independent tests: the real `HeavyTruck` physics on flat road, slopes and uneven ground; seven kinds of ground compared; all six trucks driven over the whole 1.1 km off-road trail, empty and full; the cargo rules, and one whole job per truck from the first bucket to the payment; the model and map files; terrain and quality tier | Passed |
+| 155 engine-independent tests: the real `HeavyTruck` physics on flat road, slopes and uneven ground; seven kinds of ground compared; all six trucks driven over the whole 1.1 km off-road trail, empty and full; the cargo rules, and one whole job per truck from the first bucket to the payment; every road of the open world driven with real trucks, its route finding, traffic and services; the model and map files; terrain and quality tier | Passed |
 | Project import and scene generation | **Not run**: needs a Unity licence |
-| 10 play-mode tests (driving, every truck in the garage, every off-road section with its wheel effects, a tipper job from loading to payment), 3 project configuration tests | Written and compiling, **not run** |
+| 12 play-mode tests (driving, the open world and its streaming, a fuel station, every truck in the garage, every off-road section with its wheel effects, a tipper job from loading to payment), 3 project configuration tests | Written and compiling, **not run** |
 | Android APK build, run on a phone | **Not run** |
 
 The engine-independent tests use a small rigid body that is integrated like PhysX, not PhysX itself.
@@ -34,7 +34,7 @@ After the first import, commit the generated `Scenes`, `Prefabs`, `Config`, `Gen
 | Brake | BRAKE | S or Space |
 | Drive / reverse (nearly stopped) | DRIVE button | R |
 | Camera: chase, cabin, top | CAM | C |
-| Return to spawn, or to the trail when off-road | RESET | Backspace |
+| Return to spawn, or to the nearest road in the open world | RESET | Backspace |
 | Graphics: low, medium, high | GFX | - |
 | Automatic / manual gearbox (manual starts in neutral) | AUTO | M |
 | Manual: clutch, gear up, gear down | CLUTCH, GEAR +, GEAR - | Shift, E, Q |
@@ -42,7 +42,8 @@ After the first import, commit the generated `Scenes`, `Prefabs`, `Config`, `Gen
 | Load for free driving: empty, half, full, 35% over (stopped) | LOAD | L |
 | Travel to the next off-road section, then back to the test ground | OFF-ROAD | - |
 | Job board: choose an order, see the last delivery slip, cancel | JOBS | - |
-| Load, one more bucket, unload: whatever is possible here | Orange button | G |
+| Load, unload, fill diesel, repair, open the garage: whatever is possible here | Orange button | G |
+| Map: choose a place, then SHOW WAY or GO THERE | MAP | - |
 | Garage: choose and repaint a truck, drag to look around | GARAGE | - |
 | Headlights | LIGHTS | N |
 | Raise / lower the body and drop the load (tipper or dumper, stopped) | TIP BODY | T |
@@ -68,10 +69,26 @@ The land is described once, in `Tools/terrain/terrain.js`; `export.js` there bak
 For phones it is built as 16 culled tiles with at most four ground textures each (one pass), stones are merged per tile,
 and tyre dust, mud and tracks take three draw calls with fewer particles on lower graphics tiers.
 
+## Open world
+
+A connected 5 km square of land around the valley, with 22 km of road: a divided highway (NH-48, with a toll plaza), a mountain road that climbs
+to 156 m, state and village roads, gravel and trail. On it lie one town, seven villages, four fuel stations, three workshops, two garages, and quarries and
+building sites. The test ground is apart from it: use MAP or OFF-ROAD to go there.
+
+- **Streaming**: the land is cut into 1600 squares of 124 m. Squares within 640 m of the truck are built from one 1.3 MB map file while driving, one step per frame, and
+  dropped beyond 800 m. A square is at most four meshes: ground, road, buildings, signs. All painted things share one material; plants are drawn instanced.
+  Fog ends the view at 540 m. The fullest square has 10,600 triangles of buildings.
+- **Navigation**: the quickest way over the road network, shown as one line ("LEFT IN 300 m: DEVGARH ROAD") and drawn on the small and the big map.
+- **Traffic**: 18 vehicles (11 on the low tier) that keep left, follow each other, slow for bends, turn at junctions and wait behind the truck.
+- **Services**: diesel lasts 26 minutes at full throttle; crashes wear the truck. Pumps and workshops take money for both. A dry tank or a battered truck keeps going with less power.
+
+`Tools/world` holds the source: `world.js` describes the land and roads, `export.js` bakes them, and `art.js` takes shapes, signs and pictures from the phone version
+of the game (which is not in this repository). All names, signs and shapes are original.
+
 ## Haulage
 
-Six orders between three work yards on the trail: sand, soil, gravel, rocks, bricks and cement.
-Accepting an order puts the truck on the trail before the loading yard. Park beside the excavator, press the orange button,
+Ten orders between eight work yards, three on the trail and five in the open world: sand, soil, gravel, rocks, bricks and cement.
+Accepting an order puts the truck on the road before the loading yard. Park beside the excavator, press the orange button,
 drive to the other yard, bring the tail into the yellow zone and raise the body. Cargo trucks are unloaded by hand.
 
 - **Weight**: a bucket adds real weight at the place it falls. Mass, centre of mass and inertia follow, so the truck accelerates, brakes, sits and leans differently.
@@ -114,11 +131,12 @@ python3 Tools/offline_check.py         # compile + logic tests only, needs Docke
 
 ## Layout (`Assets/_Project`)
 
-- `Scripts/Core`: `HeavyTruck` (engine, clutch, gearbox, differential, springs, tyres, brakes), `Surface` (ground kinds), `OffroadMap` and terrain maths, `CargoLoad`, `HaulJob` and `DiggerArm` (haulage rules), with no engine dependency
+- `Scripts/Core`: `HeavyTruck` (engine, clutch, gearbox, differential, springs, tyres, brakes), `Surface` (ground kinds), `OffroadMap` and terrain maths, `WorldMap`, `RoutePlan`, `TrafficFlow` and `TruckCare` (open world), `CargoLoad`, `HaulJob` and `DiggerArm` (haulage rules), with no engine dependency
 - `Scripts/Vehicle`: `TruckController` runs that model on a Rigidbody with ray-cast wheels; `TruckConfig` holds all truck tuning data; `TruckVisuals` moves the steering wheel, dials, lamps, mirrors and tipping body; `CargoPile` shows the load; `TruckCatalogue` lists the trucks
+- `Scripts/World/OpenWorld`, `WorldStreamer`, `WorldTraffic`, `WorldServices`, `Navigator`: the open world in the scene
 - `Scripts/World/HaulDirector` runs the jobs and `Excavator` poses the diggers
 - `Scripts/Input`, `Cameras`, `World`, `UI`, `Settings`: one assembly each
-- `Models/Trucks`: the six trucks (geometry and specification); `Models/Terrain`: the baked off-road map
+- `Models/Trucks`: the six trucks (geometry and specification); `Models/Terrain`: the baked off-road map; `Models/World`: the baked open world
 - `Editor`: generates the prefabs, terrain and scene; Android builds
 - `Settings/Rendering`: URP assets for the three quality tiers
 - `Tests/EditMode`, `Tests/PlayMode`

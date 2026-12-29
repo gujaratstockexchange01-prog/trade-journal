@@ -167,6 +167,62 @@ namespace BharatTruck.Tests
         }
 
         [UnityTest]
+        public IEnumerator OpenWorld_LandLoadsAround_TruckDrives_AndFarLandGoes()
+        {
+            var world = UnityEngine.Object.FindFirstObjectByType<OpenWorld>();
+            var streamer = UnityEngine.Object.FindFirstObjectByType<WorldStreamer>();
+            var traffic = UnityEngine.Object.FindFirstObjectByType<WorldTraffic>();
+            Assert.That(streamer.LoadedSquares, Is.EqualTo(0), "nothing at the test ground");
+            foreach (string name in new[] { "Toll Naka", "Devgarh", "Sahyadri Point", "Rampur" })
+            {
+                spawner.TravelTo(System.Array.Find(world.Map.Places, p => p.Name == name));
+                Assert.That(streamer.LoadedSquares, Is.InRange(30, 130), name);
+                yield return new WaitForSeconds(2f);
+                Assert.That(truck.GroundedWheelCount, Is.EqualTo(truck.WheelCount), name);
+                Assert.That(truck.Surface, Is.EqualTo(SurfaceType.Asphalt), name);
+                Assert.That(traffic.OnRoad, Is.GreaterThan(0), name);
+                Vector3 start = truck.transform.position;
+                gas.OnPointerDown(gasPointer);
+                yield return new WaitForSeconds(3f);
+                gas.OnPointerUp(gasPointer);
+                Assert.That((truck.transform.position - start).magnitude, Is.GreaterThan(3f), name);
+                Assert.That(truck.transform.up.y, Is.GreaterThan(0.95f), name);
+                Assert.That(streamer.LoadedSquares, Is.LessThan(150), name);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Pump_FillsTheTank_AndNavigatorShowsTheWay()
+        {
+            var world = UnityEngine.Object.FindFirstObjectByType<OpenWorld>();
+            var services = UnityEngine.Object.FindFirstObjectByType<WorldServices>();
+            var navigator = UnityEngine.Object.FindFirstObjectByType<Navigator>();
+            string id = spawner.Catalogue.trucks[spawner.SelectedIndex].id;
+            int other = (spawner.SelectedIndex + 1) % spawner.Catalogue.trucks.Length, first = spawner.SelectedIndex;
+            HaulStore.Add(50000f, 0f);
+            spawner.SelectTruck(other); // the first truck's care is saved now and can be changed
+            yield return new WaitForSeconds(0.5f);
+            CareStore.Save(id, new TruckCare { Fuel = 40f, Condition = 100f });
+            spawner.SelectTruck(first);
+            truck = spawner.Truck;
+            yield return new WaitForSeconds(0.5f);
+
+            WorldMap.Place pump = System.Array.Find(world.Map.Places, p => p.Kind == PlaceKind.Fuel);
+            spawner.TravelTo(pump);
+            navigator.ShowWay(System.Array.Find(world.Map.Places, p => p.Name == "Devgarh"));
+            yield return new WaitForSeconds(1f);
+            Assert.That(navigator.Way.Count, Is.GreaterThan(10));
+            Assert.That(navigator.Advice, Is.Not.Empty);
+
+            truck.Teleport(world.ToWorld(pump.Position) + Vector3.up * 0.3f, truck.transform.rotation);
+            yield return WaitUntil(() => services.ActionLabel != null && services.ActionLabel.StartsWith("FILL DIESEL"), 5f, "stands at the pump");
+            int money = HaulStore.Money;
+            services.Act();
+            Assert.That(services.Care.Fuel, Is.EqualTo(100f).Within(0.5f));
+            Assert.That(HaulStore.Money, Is.LessThan(money));
+        }
+
+        [UnityTest]
         public IEnumerator Ramp18_FullTruck_HoldsAndClimbs()
         {
             truck.SetLoad(2);

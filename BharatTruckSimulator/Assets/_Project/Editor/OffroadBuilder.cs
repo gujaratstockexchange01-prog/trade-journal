@@ -9,11 +9,11 @@ using UnityEngine.Rendering;
 
 namespace BharatTruck.Editor
 {
-    /// <summary>Builds the off-road valley from the baked map: terrain tiles, stones, boulders, puddles and houses.</summary>
+    /// <summary>Builds the off-road valley from the baked map: terrain tiles, stones, boulders, puddles and houses. The open world surrounds it.</summary>
     internal static class OffroadBuilder
     {
         private const int Tiles = 4;
-        private static readonly Vector3 Centre = new Vector3(0f, 0f, 1500f);
+        private static readonly Vector3 Centre = new Vector3(0f, 0f, 4200f); // the open world around it ends well before the test ground
 
         public static OffroadArea Build()
         {
@@ -37,7 +37,6 @@ namespace BharatTruck.Editor
             }
             BuildPuddles(area, map);
             BuildHouses(area, map);
-            BuildWalls(area, map);
             return area;
         }
 
@@ -222,18 +221,6 @@ namespace BharatTruck.Editor
                     block.transform.localScale = size;
                     block.GetComponent<MeshRenderer>().sharedMaterial = material;
                 }
-            }
-        }
-
-        /// <summary>Invisible walls on the ridge around the map.</summary>
-        private static void BuildWalls(OffroadArea area, OffroadMap map)
-        {
-            float half = map.Size * 0.5f, height = map.MaxHeight + 40f;
-            foreach (Vector3 side in new[] { Vector3.left, Vector3.right, Vector3.forward, Vector3.back })
-            {
-                var wall = area.gameObject.AddComponent<BoxCollider>();
-                wall.center = side * half + Vector3.up * (height * 0.5f);
-                wall.size = new Vector3(side.x != 0f ? 2f : map.Size, height, side.z != 0f ? 2f : map.Size);
             }
         }
 

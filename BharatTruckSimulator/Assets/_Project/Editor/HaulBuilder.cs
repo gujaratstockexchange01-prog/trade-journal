@@ -8,13 +8,13 @@ using UnityEngine.Rendering;
 
 namespace BharatTruck.Editor
 {
-    /// <summary>Builds the work yards of the valley: a digger with its heap in each, the zone marking and the job director.</summary>
+    /// <summary>Builds the work yards of the valley and the open world: a digger with its heap in each, the zone marking and the job director.</summary>
     internal static class HaulBuilder
     {
         private static Material yellow, dark, loose;
         private static Mesh cone;
 
-        public static HaulDirector Build(PlayerSpawner spawner, VehicleInputHub input, OffroadArea area, WheelEffects effects)
+        public static HaulDirector Build(PlayerSpawner spawner, VehicleInputHub input, OffroadArea area, WheelEffects effects, OpenWorld world)
         {
             yellow = ProjectPaths.LitMaterial("Digger_Yellow", new Color(0.94f, 0.69f, 0.12f), 0.35f);
             dark = ProjectPaths.LitMaterial("Digger_Dark", new Color(0.18f, 0.17f, 0.15f), 0.3f);
@@ -29,7 +29,7 @@ namespace BharatTruck.Editor
             var diggers = new Excavator[yards.Length];
             for (int i = 0; i < yards.Length; i++) diggers[i] = Digger(yards[i]);
             Material paint = OffroadBuilder.ZoneMaterial();
-            director.Configure(spawner, input, area, effects, diggers, Line("Zone", 0.4f, new Color(1f, 0.82f, 0.05f, 0.95f), true),
+            director.Configure(spawner, input, area, world, effects, diggers, Line("Zone", 0.4f, new Color(1f, 0.82f, 0.05f, 0.95f), true),
                 Line("Beacon", 1.6f, new Color(1f, 0.82f, 0.1f, 0.3f), false), cone, loose);
             return director;
 
@@ -91,7 +91,7 @@ namespace BharatTruck.Editor
 
             Vec3 OnGround(Vec3 map)
             {
-                map.Y = area.Map.Height(map.X, map.Z);
+                map.Y = world.Map.Height(map.X, map.Z);
                 return map;
             }
         }

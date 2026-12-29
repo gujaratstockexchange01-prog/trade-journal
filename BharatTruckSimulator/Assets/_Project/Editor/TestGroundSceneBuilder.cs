@@ -15,7 +15,7 @@ using UnityEngine.UI;
 
 namespace BharatTruck.Editor
 {
-    /// <summary>Assembles the TestGround scene: lighting, terrain, props, spawn, camera and HUD.</summary>
+    /// <summary>Assembles the TestGround scene: lighting, terrain, props, open world, spawn, camera and HUD.</summary>
     internal static class TestGroundSceneBuilder
     {
         private static Sprite roundSprite, boxSprite;
@@ -29,6 +29,7 @@ namespace BharatTruck.Editor
             TerrainBuilder.Build();
             BuildProps();
             OffroadArea offroad = OffroadBuilder.Build();
+            OpenWorld world = WorldBuilder.Build(offroad);
 
             var spawnPoint = new GameObject("PlayerSpawnPoint").transform;
             spawnPoint.position = new Vector3(TestGroundShape.TurnRadius, TestGroundShape.BaseHeight + 0.2f, -60f);
@@ -48,12 +49,17 @@ namespace BharatTruck.Editor
             var spawner = systems.AddComponent<PlayerSpawner>();
             spawner.Configure(trucks, spawnPoint, input, switcher);
             spawner.ConfigureOffroad(offroad);
+            WorldStreamer streamer = WorldBuilder.AddStreamer(world, spawner);
+            WorldTraffic traffic = WorldBuilder.AddTraffic(world, spawner);
+            spawner.ConfigureWorld(world, streamer, traffic);
             var effects = new GameObject("WheelEffects").AddComponent<WheelEffects>();
             effects.Configure(spawner, offroad, OffroadBuilder.DustMaterial(), OffroadBuilder.BitMaterial(), OffroadBuilder.TrackMaterial());
 
-            HaulDirector haul = HaulBuilder.Build(spawner, input, offroad, effects);
+            HaulDirector haul = HaulBuilder.Build(spawner, input, offroad, effects, world);
+            WorldServices services = WorldBuilder.AddServices(world, spawner, input, haul, traffic);
+            Navigator navigator = WorldBuilder.AddNavigator(world, spawner, haul);
 
-            BuildHud(input, keyboard, spawner, switcher, graphics, trucks, effects, haul);
+            BuildHud(input, keyboard, spawner, switcher, graphics, trucks, effects, haul, world, streamer, traffic, services, navigator);
 
             ProjectPaths.EnsureFolderFor(ProjectPaths.Scene);
             EditorSceneManager.SaveScene(scene, ProjectPaths.Scene);
@@ -131,7 +137,8 @@ namespace BharatTruck.Editor
         }
 
         private static void BuildHud(VehicleInputHub input, KeyboardVehicleInput keyboard, PlayerSpawner spawner,
-            CameraSwitcher switcher, GraphicsQualityManager graphics, TruckCatalogue trucks, WheelEffects effects, HaulDirector haul)
+            CameraSwitcher switcher, GraphicsQualityManager graphics, TruckCatalogue trucks, WheelEffects effects, HaulDirector haul,
+            OpenWorld world, WorldStreamer streamer, WorldTraffic traffic, WorldServices services, Navigator navigator)
         {
             roundSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
             boxSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
@@ -151,6 +158,7 @@ namespace BharatTruck.Editor
             screen.gameObject.AddComponent<SafeAreaFitter>();
             RectTransform garage = Stretch("Garage", screen);
             RectTransform board = Stretch("JobBoard", screen);
+            RectTransform atlas = Stretch("WorldMap", screen);
             RectTransform safe = Stretch("DrivingControls", screen);
             RectTransform buttonParent = safe;
 
@@ -205,6 +213,63 @@ namespace BharatTruck.Editor
             hud.ConfigureOffroad(effects, travel);
             hud.ConfigureHaulage(haul, BuildJobBoard(), jobs, action, hint, message);
 
+            // Between the buttons at the top left and the steering wheel; a tap opens the big map.
+            var middle = new Vector2(0.5f, 0.5f);
+            Image frame = Panel("MiniMap", safe, bottomLeft, new Vector2(150f, 612f), new Vector2(256f, 256f), boxSprite, new Color(0.05f, 0.1f, 0.12f, 0.9f));
+            MapView minimap = MapOn(frame.gameObject, 240f, 45, 900f);
+            Button openMap = MakeButton("MapButton", "MAP", bottomLeft, new Vector2(345f, 690f), new Vector2(130f, 100f));
+            Text way = Label("WayText", safe, topCentre, new Vector2(0f, -290f), new Vector2(900f, 84f), "", 32);
+            way.color = new Color(0.55f, 0.9f, 1f);
+            Text care = Label("CareText", safe, topRight, new Vector2(-260f, -345f), new Vector2(480f, 44f), "", 30);
+            hud.ConfigureWorld(world, streamer, traffic, services, navigator, minimap, BuildMap(), openMap, way, care);
+
+            MapView MapOn(GameObject owner, float size, int dotCount, float metres)
+            {
+                var picture = Rect("Picture", owner.transform, middle, Vector2.zero, new Vector2(size, size)).gameObject.AddComponent<RawImage>();
+                picture.texture = WorldBuilder.MapPicture();
+                picture.raycastTarget = false;
+                var dots = new RectTransform[dotCount];
+                for (int i = 0; i < dotCount; i++) dots[i] = Mark("Way", 9f, new Color(0.1f, 0.45f, 0.95f));
+                RectTransform goal = Mark("Goal", 22f, new Color(0.9f, 0.15f, 0.1f)), arrow = Mark("Truck", 20f, new Color(1f, 0.55f, 0.1f));
+                Decor(arrow, "Nose", new Vector2(0f, 12f), new Vector2(6f, 20f), new Color(1f, 0.55f, 0.1f));
+                var view = owner.AddComponent<MapView>();
+                view.Configure(picture, arrow, goal, dots, metres);
+                return view;
+
+                RectTransform Mark(string name, float width, Color colour)
+                {
+                    Image mark = Panel(name, picture.transform, middle, Vector2.zero, new Vector2(width, width), roundSprite, colour);
+                    mark.raycastTarget = false;
+                    return mark.rectTransform;
+                }
+            }
+
+            MapPanel BuildMap()
+            {
+                buttonParent = atlas;
+                Image card = Panel("Card", atlas, middle, Vector2.zero, new Vector2(1720f, 1020f), boxSprite, new Color(0.03f, 0.15f, 0.2f, 0.96f));
+                Image back = Panel("Map", card.transform, middle, new Vector2(-405f, 0f), new Vector2(870f, 870f), boxSprite, new Color(0.05f, 0.1f, 0.12f));
+                MapView view = MapOn(back.gameObject, 850f, 90, 0f);
+                Text title = Label("Title", card.transform, middle, new Vector2(445f, 465f), new Vector2(800f, 60f), "", 32);
+                WorldMap.Place[] places = MapPanel.Listed(world.Map);
+                var list = new Button[places.Length];
+                int rows = (places.Length + 1) / 2;
+                float step = Mathf.Min(66f, 790f / rows);
+                for (int i = 0; i < list.Length; i++)
+                {
+                    list[i] = MakeButton("Place" + i, places[i].Name.ToUpperInvariant(), middle, new Vector2(i / rows == 0 ? 245f : 650f, 400f - i % rows * step), new Vector2(395f, step - 6f));
+                    list[i].GetComponentInChildren<Text>().fontSize = 21;
+                }
+                Button show = MakeButton("ShowWay", "SHOW WAY", middle, new Vector2(180f, -440f), new Vector2(250f, 95f));
+                Button go = MakeButton("GoThere", "GO THERE", middle, new Vector2(447f, -440f), new Vector2(250f, 95f));
+                show.image.color = go.image.color = new Color(0.95f, 0.5f, 0.12f);
+                Button close = MakeButton("CloseMap", "CLOSE", middle, new Vector2(715f, -440f), new Vector2(250f, 95f));
+                var panel = atlas.gameObject.AddComponent<MapPanel>();
+                panel.Configure(spawner, world, navigator, haul, safe.gameObject, view, title, list, show, go, close);
+                atlas.gameObject.SetActive(false);
+                return panel;
+            }
+
             HaulPanel BuildJobBoard()
             {
                 buttonParent = board;
@@ -215,8 +280,8 @@ namespace BharatTruck.Editor
                 var orders = new Button[HaulOrder.All.Length];
                 for (int i = 0; i < orders.Length; i++)
                 {
-                    orders[i] = MakeButton("Order" + i, "", centre, new Vector2(i % 2 == 0 ? -380f : 380f, 115f - i / 2 * 165f), new Vector2(740f, 145f));
-                    orders[i].GetComponentInChildren<Text>().fontSize = 28;
+                    orders[i] = MakeButton("Order" + i, "", centre, new Vector2(i % 2 == 0 ? -380f : 380f, 165f - i / 2 * 118f), new Vector2(740f, 108f));
+                    orders[i].GetComponentInChildren<Text>().fontSize = 25;
                 }
                 Button cancel = MakeButton("CancelJob", "CANCEL JOB", centre, new Vector2(-380f, -400f), new Vector2(400f, 110f));
                 cancel.image.color = new Color(0.65f, 0.1f, 0.1f, 0.9f);
