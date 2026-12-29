@@ -8,8 +8,11 @@ namespace BharatTruck.Editor
     {
         public const string Root = "Assets/_Project";
         public const string Scene = Root + "/Scenes/TestGround.unity";
-        public const string TruckPrefab = Root + "/Prefabs/PrototypeTruck.prefab";
-        public const string TruckConfig = Root + "/Config/PrototypeTruckConfig.asset";
+        public const string TruckModels = Root + "/Models/Trucks";
+        public const string TruckPrefabs = Root + "/Prefabs/Trucks";
+        public const string TruckConfigs = Root + "/Config/Trucks";
+        public const string TruckAssets = Root + "/Generated/Trucks";
+        public const string TruckCatalogue = Root + "/Config/TruckCatalogue.asset";
         public const string Materials = Root + "/Materials";
         public const string Terrain = Root + "/Terrain";
 

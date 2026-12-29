@@ -58,6 +58,8 @@ namespace BharatTruck.Core
         // Limits
         public float maxForwardKmh = 80f, maxReverseKmh = 15f;
         public float dragArea = 5.5f;
+        /// <summary>Braking the full-load service brakes are sized for, m/s².</summary>
+        public float brakeDeceleration = 6.4f;
         /// <summary>Drive and reverse can only be swapped below this speed.</summary>
         public float directionChangeSpeedMps = 1f;
     }

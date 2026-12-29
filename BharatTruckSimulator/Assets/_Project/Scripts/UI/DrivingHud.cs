@@ -27,8 +27,10 @@ namespace BharatTruck.UI
         [SerializeField] private Button differentialButton;
         [SerializeField] private Button loadButton;
         [SerializeField] private GameObject clutchPedal;
+        [SerializeField] private Button garageButton, lightsButton, tipButton;
+        [SerializeField] private GaragePanel garage;
 
-        private Text directionLabel, cameraLabel, qualityLabel, transmissionLabel, differentialLabel, loadLabel;
+        private Text directionLabel, cameraLabel, qualityLabel, transmissionLabel, differentialLabel, loadLabel, lightsLabel, tipLabel;
         private int shownSpeed = -1, shownRpm = -1;
         private string shownGear;
 
@@ -58,6 +60,14 @@ namespace BharatTruck.UI
             clutchPedal = clutch;
         }
 
+        public void ConfigureGarage(GaragePanel panel, Button open, Button lights, Button tip)
+        {
+            garage = panel;
+            garageButton = open;
+            lightsButton = lights;
+            tipButton = tip;
+        }
+
         private void Awake()
         {
             directionLabel = directionButton.GetComponentInChildren<Text>();
@@ -66,6 +76,8 @@ namespace BharatTruck.UI
             transmissionLabel = transmissionButton.GetComponentInChildren<Text>();
             differentialLabel = differentialButton.GetComponentInChildren<Text>();
             loadLabel = loadButton.GetComponentInChildren<Text>();
+            lightsLabel = lightsButton.GetComponentInChildren<Text>();
+            tipLabel = tipButton.GetComponentInChildren<Text>();
 
             directionButton.onClick.AddListener(spawner.ToggleDirection);
             cameraButton.onClick.AddListener(cameraSwitcher.SwitchNext);
@@ -76,6 +88,9 @@ namespace BharatTruck.UI
             shiftDownButton.onClick.AddListener(() => spawner.Shift(-1));
             differentialButton.onClick.AddListener(spawner.CycleDifferential);
             loadButton.onClick.AddListener(spawner.CycleLoad);
+            garageButton.onClick.AddListener(garage.Open);
+            lightsButton.onClick.AddListener(spawner.ToggleLights);
+            tipButton.onClick.AddListener(spawner.ToggleTip);
         }
 
         private void Update()
@@ -93,6 +108,8 @@ namespace BharatTruck.UI
                 _ => "GFX: HIGH"
             };
 
+            spawner.LiveMirrors = graphics.Current != GraphicsTier.Low;
+
             TruckController truck = spawner.Truck;
             if (truck == null) return;
             directionLabel.text = truck.Direction == DriveDirection.Reverse ? "REVERSE" : "DRIVE";
@@ -104,6 +121,9 @@ namespace BharatTruck.UI
                 _ => "DIFF: LSD"
             };
             loadLabel.text = truck.LoadLabel;
+            lightsLabel.text = spawner.Visuals.LightsOn ? "LIGHTS ON" : "LIGHTS OFF";
+            tipLabel.text = spawner.Visuals.Tip > 0f ? "LOWER BODY" : "TIP BODY";
+            SetVisible(tipButton.gameObject, spawner.Visuals.CanTip);
             SetVisible(clutchPedal, !truck.IsAutomatic);
             SetVisible(shiftUpButton.gameObject, !truck.IsAutomatic);
             SetVisible(shiftDownButton.gameObject, !truck.IsAutomatic);

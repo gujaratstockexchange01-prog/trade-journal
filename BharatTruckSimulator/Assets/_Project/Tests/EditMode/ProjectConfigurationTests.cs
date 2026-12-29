@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using BharatTruck.Vehicle;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.Build;
@@ -40,10 +41,16 @@ namespace BharatTruck.Tests
             string path = EditorBuildSettings.scenes.Single(s => s.enabled).path;
             Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(path), Is.Not.Null);
 
-            var truck = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Prefabs/PrototypeTruck.prefab");
-            Assert.That(truck, Is.Not.Null);
-            Assert.That(GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(truck), Is.Zero);
-            Assert.That(truck.GetComponent<BharatTruck.Vehicle.TruckController>().WheelCount, Is.EqualTo(4));
+            var catalogue = AssetDatabase.LoadAssetAtPath<TruckCatalogue>("Assets/_Project/Config/TruckCatalogue.asset");
+            Assert.That(catalogue, Is.Not.Null);
+            Assert.That(catalogue.trucks.Length, Is.EqualTo(6));
+            foreach (TruckCatalogue.Entry truck in catalogue.trucks)
+            {
+                Assert.That(truck.prefab, Is.Not.Null, truck.id);
+                Assert.That(GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(truck.prefab.gameObject), Is.Zero, truck.id);
+                Assert.That(truck.prefab.WheelCount, Is.EqualTo(truck.config.physics.axles.Length * 2), truck.id);
+                foreach (MeshFilter part in truck.prefab.GetComponentsInChildren<MeshFilter>(true)) Assert.That(part.sharedMesh, Is.Not.Null, truck.id + " " + part.name);
+            }
         }
     }
 }

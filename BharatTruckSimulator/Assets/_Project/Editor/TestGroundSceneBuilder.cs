@@ -21,7 +21,7 @@ namespace BharatTruck.Editor
         private static Sprite roundSprite, boxSprite;
         private static Font font;
 
-        public static void Build(TruckController truckPrefab)
+        public static void Build(TruckCatalogue trucks)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -45,9 +45,9 @@ namespace BharatTruck.Editor
             var keyboard = systems.AddComponent<KeyboardVehicleInput>();
             var input = systems.AddComponent<VehicleInputHub>();
             var spawner = systems.AddComponent<PlayerSpawner>();
-            spawner.Configure(truckPrefab, spawnPoint, input, switcher);
+            spawner.Configure(trucks, spawnPoint, input, switcher);
 
-            BuildHud(input, keyboard, spawner, switcher, graphics);
+            BuildHud(input, keyboard, spawner, switcher, graphics, trucks);
 
             ProjectPaths.EnsureFolderFor(ProjectPaths.Scene);
             EditorSceneManager.SaveScene(scene, ProjectPaths.Scene);
@@ -125,7 +125,7 @@ namespace BharatTruck.Editor
         }
 
         private static void BuildHud(VehicleInputHub input, KeyboardVehicleInput keyboard, PlayerSpawner spawner,
-            CameraSwitcher switcher, GraphicsQualityManager graphics)
+            CameraSwitcher switcher, GraphicsQualityManager graphics, TruckCatalogue trucks)
         {
             roundSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
             boxSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
@@ -141,10 +141,11 @@ namespace BharatTruck.Editor
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 1f;
 
-            RectTransform safe = Rect("SafeArea", canvasObject.transform, Vector2.zero, Vector2.zero, Vector2.zero);
-            safe.anchorMax = Vector2.one;
-            safe.sizeDelta = Vector2.zero;
-            safe.gameObject.AddComponent<SafeAreaFitter>();
+            RectTransform screen = Stretch("SafeArea", canvasObject.transform);
+            screen.gameObject.AddComponent<SafeAreaFitter>();
+            RectTransform garage = Stretch("Garage", screen);
+            RectTransform safe = Stretch("DrivingControls", screen);
+            RectTransform buttonParent = safe;
 
             var bottomLeft = Vector2.zero;
             var bottomRight = new Vector2(1f, 0f);
@@ -172,6 +173,10 @@ namespace BharatTruck.Editor
             Button load = MakeButton("LoadButton", "LOAD", topLeft, new Vector2(150f, -175f), new Vector2(250f, 90f));
             Button differential = MakeButton("DifferentialButton", "DIFF", topLeft, new Vector2(420f, -175f), new Vector2(250f, 90f));
 
+            Button openGarage = MakeButton("GarageButton", "GARAGE", topRight, new Vector2(-160f, -170f), new Vector2(270f, 90f));
+            Button lights = MakeButton("LightsButton", "LIGHTS", topRight, new Vector2(-450f, -170f), new Vector2(270f, 90f));
+            Button tip = MakeButton("TipButton", "TIP BODY", topLeft, new Vector2(165f, -280f), new Vector2(280f, 90f));
+
             Text speed = Label("SpeedText", safe, topCentre, new Vector2(0f, -60f), new Vector2(420f, 90f), "0 km/h", 72);
             Text info = Label("InfoText", safe, topCentre, new Vector2(0f, -130f), new Vector2(420f, 50f), "D1", 36);
             Text status = Label("StatusText", safe, topCentre, new Vector2(0f, -178f), new Vector2(520f, 44f), "ROAD", 30);
@@ -180,6 +185,43 @@ namespace BharatTruck.Editor
             var hud = canvasObject.AddComponent<DrivingHud>();
             hud.Configure(spawner, switcher, graphics, speed, info, direction, cameraSwitch, reset, quality);
             hud.ConfigureDrivetrain(status, transmission, shiftUp, shiftDown, differential, load, clutch.gameObject);
+            hud.ConfigureGarage(BuildGarage(), openGarage, lights, tip);
+
+            GaragePanel BuildGarage()
+            {
+                buttonParent = garage;
+                var bottomCentre = new Vector2(0.5f, 0f);
+                var catcher = garage.gameObject.AddComponent<Image>(); // Receives drags that turn the view.
+                catcher.color = Color.clear;
+                Image card = Panel("Card", garage, bottomLeft, new Vector2(330f, 330f), new Vector2(600f, 600f), boxSprite, new Color(0.03f, 0.15f, 0.2f, 0.88f));
+                Text title = Label("Name", card.transform, topCentre, new Vector2(0f, -55f), new Vector2(560f, 70f), "", 46);
+                Text detail = Label("Detail", card.transform, topCentre, new Vector2(0f, -155f), new Vector2(560f, 130f), "", 30);
+                Text figures = Label("Figures", card.transform, topCentre, new Vector2(0f, -350f), new Vector2(560f, 240f), "", 32);
+                figures.alignment = TextAnchor.UpperLeft;
+                figures.lineSpacing = 1.6f;
+                var bars = new RectTransform[4];
+                for (int i = 0; i < bars.Length; i++)
+                {
+                    Panel("BarBack", card.transform, topLeft, new Vector2(300f, -280f - i * 59f), new Vector2(560f, 8f), boxSprite, new Color(1f, 1f, 1f, 0.2f));
+                    bars[i] = Panel("Bar", card.transform, topLeft, new Vector2(20f, -280f - i * 59f), new Vector2(560f, 8f), boxSprite, new Color(0.95f, 0.5f, 0.12f)).rectTransform;
+                    bars[i].pivot = new Vector2(0f, 0.5f);
+                }
+                Button previous = MakeButton("PreviousTruck", "<", bottomLeft, new Vector2(110f, 95f), new Vector2(130f, 100f));
+                Button next = MakeButton("NextTruck", ">", bottomLeft, new Vector2(550f, 95f), new Vector2(130f, 100f));
+                Button drive = MakeButton("DriveButton", "DRIVE", bottomRight, new Vector2(-210f, 100f), new Vector2(340f, 130f));
+                drive.image.color = new Color(0.95f, 0.5f, 0.12f);
+                var paints = new Button[trucks.paints.Length];
+                for (int i = 0; i < paints.Length; i++)
+                {
+                    paints[i] = MakeButton("Paint" + i, "", bottomCentre, new Vector2(-230f + i * 105f, 95f), new Vector2(95f, 95f));
+                    paints[i].image.color = trucks.paints[i];
+                }
+                var panel = garage.gameObject.AddComponent<GaragePanel>();
+                panel.Configure(spawner, switcher, safe.gameObject, title, detail, figures, bars, previous, next, drive, paints);
+                garage.gameObject.SetActive(false);
+                return panel;
+            }
+
 
             TouchPedal Pedal(string name, string label, Vector2 position, Vector2 size, Color colour)
             {
@@ -190,12 +232,19 @@ namespace BharatTruck.Editor
 
             Button MakeButton(string name, string label, Vector2 anchor, Vector2 position, Vector2 size)
             {
-                Image image = Panel(name, safe, anchor, position, size, boxSprite, new Color(0.1f, 0.1f, 0.12f, 0.7f));
+                Image image = Panel(name, buttonParent, anchor, position, size, boxSprite, new Color(0.1f, 0.1f, 0.12f, 0.7f));
                 Label("Label", image.transform, new Vector2(0.5f, 0.5f), Vector2.zero, size, label, 34);
                 var button = image.gameObject.AddComponent<Button>();
                 button.targetGraphic = image;
                 return button;
             }
+        }
+
+        private static RectTransform Stretch(string name, Transform parent)
+        {
+            RectTransform rect = Rect(name, parent, Vector2.zero, Vector2.zero, Vector2.zero);
+            rect.anchorMax = Vector2.one;
+            return rect;
         }
 
         private static RectTransform Rect(string name, Transform parent, Vector2 anchor, Vector2 position, Vector2 size)

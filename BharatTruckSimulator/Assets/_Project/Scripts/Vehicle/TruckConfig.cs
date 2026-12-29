@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace BharatTruck.Vehicle
 {
-    /// <summary>All tunable data for one truck. Add a new asset to add a new truck.</summary>
+    /// <summary>All tunable data for one truck. The generated configs start from the model files and keep later edits.</summary>
     [CreateAssetMenu(menuName = "Bharat Truck/Truck Config", fileName = "TruckConfig")]
     public sealed class TruckConfig : ScriptableObject
     {

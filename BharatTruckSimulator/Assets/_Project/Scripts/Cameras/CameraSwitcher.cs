@@ -18,9 +18,12 @@ namespace BharatTruck.Cameras
         private Camera cam;
         private Transform target;
         private Transform cabinMount;
-        private float chaseYaw;
+        private float chaseYaw, orbitYaw = 145f;
 
         public CameraMode Mode { get; private set; } = CameraMode.Chase;
+
+        /// <summary>True while circling the parked truck in the garage.</summary>
+        public bool IsOrbiting { get; private set; }
 
         private void Awake() => cam = GetComponent<Camera>();
 
@@ -39,6 +42,14 @@ namespace BharatTruck.Cameras
             SnapToTarget();
         }
 
+        public void SetOrbit(bool on)
+        {
+            IsOrbiting = on;
+            SnapToTarget();
+        }
+
+        public void Orbit(float degrees) => orbitYaw += degrees;
+
         public void SnapToTarget()
         {
             if (target == null) return;
@@ -56,6 +67,13 @@ namespace BharatTruck.Cameras
         private void Apply()
         {
             if (cam == null) cam = GetComponent<Camera>();
+            if (IsOrbiting)
+            {
+                cam.fieldOfView = 45f;
+                Quaternion around = Quaternion.Euler(9f, target.eulerAngles.y + orbitYaw, 0f);
+                transform.SetPositionAndRotation(target.position + Vector3.up * 1.6f + around * new Vector3(0f, 0f, -13.5f), around);
+                return;
+            }
             cam.fieldOfView = Mode == CameraMode.Cabin ? cabinFov : exteriorFov;
 
             switch (Mode)

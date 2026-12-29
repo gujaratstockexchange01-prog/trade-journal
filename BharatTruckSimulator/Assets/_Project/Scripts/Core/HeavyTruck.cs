@@ -113,7 +113,7 @@ namespace BharatTruck.Core
                 w.SpringHelper = Math.Max(0f, (n - w.SpringMain * 0.2f) / 0.07f);
                 w.Damper = 0.62f * (float)Math.Sqrt((w.SpringMain + w.SpringHelper * 0.5f) * (e + n) * 0.5f / Gravity);
             }
-            brakeNm = full.Mass * 6.4f * spec.wheelRadius;
+            brakeNm = full.Mass * spec.brakeDeceleration * spec.wheelRadius;
             holdNm = full.Mass * Gravity * 0.3f * spec.wheelRadius;
             clutchNm = spec.peakTorqueNm * 1.9f;
             SetCargo(0f);

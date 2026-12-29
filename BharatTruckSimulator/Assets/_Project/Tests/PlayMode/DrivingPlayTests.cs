@@ -3,6 +3,7 @@ using System.Collections;
 using BharatTruck.Cameras;
 using BharatTruck.Core;
 using BharatTruck.Input;
+using BharatTruck.UI;
 using BharatTruck.Vehicle;
 using BharatTruck.World;
 using NUnit.Framework;
@@ -26,6 +27,7 @@ namespace BharatTruck.Tests
         public IEnumerator SetUp()
         {
             Time.timeScale = 1f;
+            GarageStore.Forget("dm");
             yield return SceneManager.LoadSceneAsync("TestGround");
             yield return null;
             spawner = UnityEngine.Object.FindFirstObjectByType<PlayerSpawner>();
@@ -137,6 +139,40 @@ namespace BharatTruck.Tests
             Assert.That(truck.transform.position.z, Is.EqualTo(parked).Within(0.05f), "hill hold");
             gas.OnPointerDown(gasPointer);
             yield return WaitUntil(() => truck.transform.position.z > -2f, 12f, "reach the deck");
+        }
+
+        [UnityTest]
+        public IEnumerator Garage_EveryTruck_CanBeChosen_Painted_AndDriven()
+        {
+            var garage = UnityEngine.Object.FindFirstObjectByType<GaragePanel>(FindObjectsInactive.Include);
+            GameObject controls = GameObject.Find("DrivingControls");
+            for (int i = 0; i < spawner.Catalogue.trucks.Length; i++)
+            {
+                garage.Open();
+                Assert.That(controls.activeSelf, Is.False);
+                if (i > 0) garage.Browse(1);
+                TruckCatalogue.Entry entry = spawner.Catalogue.trucks[i];
+                Assert.That(spawner.SelectedIndex, Is.EqualTo(i));
+                int before = GarageStore.Paint(entry.id);
+                spawner.Paint(4);
+                Assert.That(GarageStore.Paint(entry.id), Is.EqualTo(4));
+                GarageStore.SetPaint(entry.id, before);
+                yield return new WaitForSeconds(2f);
+                truck = spawner.Truck;
+                Assert.That(truck.GroundedWheelCount, Is.EqualTo(entry.config.physics.axles.Length * 2), entry.Name);
+                Assert.That(truck.SpeedKmh, Is.LessThan(0.5f), entry.Name);
+                garage.Close();
+
+                spawner.ToggleTip();
+                yield return new WaitForSeconds(1f);
+                Assert.That(spawner.Visuals.Tip > 0f, Is.EqualTo(entry.type != "Cargo"), entry.Name + " tipping body");
+                spawner.ToggleTip();
+                yield return new WaitForSeconds(1.5f);
+                gas.OnPointerDown(gasPointer);
+                yield return WaitUntil(() => truck.SpeedKmh > 15f, 15f, entry.Name + " reaches 15 km/h");
+                gas.OnPointerUp(gasPointer);
+                Assert.That(truck.transform.up.y, Is.GreaterThan(0.98f), entry.Name);
+            }
         }
 
         [UnityTest]
