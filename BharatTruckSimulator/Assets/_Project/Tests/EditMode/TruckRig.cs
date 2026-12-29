@@ -29,7 +29,7 @@ namespace BharatTruck.Tests
         private float qx, qy, qz, qw = 1f;
 
         public TruckRig(float cargoKg, Func<float, float, float> height = null, Func<float, float, Surface> surface = null,
-            HeavyTruckSpec spec = null, float x = 0f, float z = 0f)
+            HeavyTruckSpec spec = null, float x = 0f, float z = 0f, float heading = 0f, float clearance = 0.04f)
         {
             this.spec = spec ?? new HeavyTruckSpec();
             this.height = height ?? Level;
@@ -39,13 +39,15 @@ namespace BharatTruck.Tests
             ground = new GroundHit[Truck.Wheels.Length];
 
             // Start on the slope of the ground between the axles.
-            float pitch = (float)Math.Atan2(this.height(x, z + 2f) - this.height(x, z - 2f), 4.0);
-            float roll = (float)Math.Atan2(this.height(x + 1f, z) - this.height(x - 1f, z), 2.0);
+            float fx = (float)Math.Sin(heading), fz = (float)Math.Cos(heading);
+            float pitch = (float)Math.Atan2(this.height(x + 2f * fx, z + 2f * fz) - this.height(x - 2f * fx, z - 2f * fz), 4.0);
+            float roll = (float)Math.Atan2(this.height(x + fz, z - fx) - this.height(x - fz, z + fx), 2.0);
             float sp = (float)Math.Sin(-pitch / 2), cp = (float)Math.Cos(pitch / 2), sr = (float)Math.Sin(roll / 2), cr = (float)Math.Cos(roll / 2);
-            qx = sp * cr; qy = -sp * sr; qz = cp * sr; qw = cp * cr;
+            float ax = sp * cr, ay = -sp * sr, az = cp * sr, aw = cp * cr, sh = (float)Math.Sin(heading / 2), ch = (float)Math.Cos(heading / 2);
+            qx = ch * ax + sh * az; qy = ch * ay + sh * aw; qz = ch * az - sh * ax; qw = ch * aw - sh * ay;
             UpdateAxes();
             Vec3 com = Truck.Mass.CentreOfMass;
-            Position = new Vec3(x, this.height(x, z) + 0.04f, z) + Up * com.Y + Forward * com.Z;
+            Position = new Vec3(x, this.height(x, z) + clearance, z) + Up * com.Y + Forward * com.Z;
             ClearStats();
         }
 
@@ -132,7 +134,7 @@ namespace BharatTruck.Tests
             }
             if (Up.Y < 0.2f || distance > Truck.ProbeLength) return default;
             Vec3 hit = origin - Up * distance;
-            const float e = 0.05f;
+            const float e = 0.1f;
             float dx = (height(hit.X + e, hit.Z) - height(hit.X - e, hit.Z)) / (2f * e);
             float dz = (height(hit.X, hit.Z + e) - height(hit.X, hit.Z - e)) / (2f * e);
             return new GroundHit

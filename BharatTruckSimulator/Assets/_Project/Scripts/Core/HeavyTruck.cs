@@ -41,17 +41,21 @@ namespace BharatTruck.Core
         public float Spin, Angle;
         /// <summary>Steer angle in radians.</summary>
         public float Steer;
-        /// <summary>Spring compression in metres, 0 = full droop.</summary>
+        /// <summary>Spring compression in metres, 0 = full droop. A wheel on a balance beam can hang a little lower.</summary>
         public float Compression;
         /// <summary>Tyre load in newtons.</summary>
         public float Load;
         public float SlipRatio, SlipAngle;
         public bool Grounded;
-        public Vec3 Force, ContactPoint;
+        /// <summary>How deep the tyre has settled into soft ground, in metres.</summary>
+        public float Sinkage;
+        public Vec3 Force, ContactPoint, Normal;
 
         internal float Inertia, SpringMain, SpringHelper, HelperStart, Damper, TreadX, TreadY, AbsRelease = 1f;
         internal float BrakeTorque, Vx, Vy, Fx, SumX, SumY, BrakeImpulse, DiffImpulse;
-        internal Vec3 Normal, Velocity, Along, Side;
+        internal float Raw, Effective, Closing, Plough, Turn;
+        internal WheelState Mate;
+        internal Vec3 Velocity, Along, Side;
         internal Surface Surface;
     }
 
@@ -65,6 +69,8 @@ namespace BharatTruck.Core
         public const float Gravity = 9.81f;
         private const float Rpm = MathUtil.RadPerSecToRpm;
         private const float Substep = 0.002f;
+        /// <summary>How far a balance-beam wheel can drop below the empty spring, in metres.</summary>
+        public const float BeamDrop = 0.1f;
 
         private readonly HeavyTruckSpec spec;
         private readonly WheelState[] wheels;
@@ -99,6 +105,14 @@ namespace BharatTruck.Core
             }
             if (frontCount == 0 || rearCount == 0 || drivenCount == 0)
                 throw new ArgumentException("The truck needs steered, unsteered and driven axles.", nameof(spec));
+            // Rear axles close together share a balance beam: when one wheel climbs, its partner is pressed down.
+            for (int i = 0; i + 2 < wheels.Length; i++)
+            {
+                WheelState a = wheels[i], b = wheels[i + 2];
+                if (a.Mate != null || !a.Drives || !b.Drives || a.Z - b.Z >= 1.7f) continue;
+                a.Mate = b;
+                b.Mate = a;
+            }
             frontZ /= frontCount;
             rearZ /= rearCount;
             wheelbase = frontZ - rearZ;
@@ -141,7 +155,7 @@ namespace BharatTruck.Core
         /// <summary>Height of the suspension hard points above the wheel-contact plane.</summary>
         public float HardPointY => spec.wheelRadius + spec.suspensionTravel - 0.16f;
         /// <summary>How far below a hard point the ground can still carry a wheel.</summary>
-        public float ProbeLength => spec.wheelRadius + spec.suspensionTravel;
+        public float ProbeLength => spec.wheelRadius + spec.suspensionTravel + BeamDrop;
         public Vec3 HardPoint(WheelState w) => new Vec3(w.X, HardPointY, w.Z);
         /// <summary>Wheel centre in truck space. Always between full droop and full bump, so wheels never detach.</summary>
         public Vec3 WheelCentre(WheelState w) => new Vec3(w.X, HardPointY - spec.suspensionTravel + w.Compression, w.Z);
@@ -162,7 +176,7 @@ namespace BharatTruck.Core
             AbsActive = false;
             foreach (WheelState w in wheels)
             {
-                w.Spin = w.TreadX = w.TreadY = w.Compression = w.Load = w.SlipRatio = w.SlipAngle = 0f;
+                w.Spin = w.TreadX = w.TreadY = w.Compression = w.Load = w.SlipRatio = w.SlipAngle = w.Sinkage = w.Plough = 0f;
                 w.AbsRelease = 1f;
                 w.Grounded = false;
             }
@@ -240,7 +254,7 @@ namespace BharatTruck.Core
             {
                 if (!ground[i].Found) continue;
                 grip += ground[i].Surface.Grip;
-                rolling += ground[i].Surface.Rolling;
+                rolling += ground[i].Surface.Rolling + wheels[i].Plough;
                 hits++;
             }
             grip = hits > 0 ? grip / hits : 0.8f;
@@ -252,44 +266,66 @@ namespace BharatTruck.Core
             // Air pressure builds up and bleeds off.
             airPressure = MathUtil.MoveTowards(airPressure, foot, dt * (foot > airPressure ? 4f : 6f));
 
-            float totalLoad = UpdateSuspension(body, ground);
+            float totalLoad = UpdateSuspension(body, ground, dt);
             PrepareTyres(body, totalLoad);
             SpinWheels(throttle, foot, dt);
             FinishTyres(foot, dt, radius);
         }
 
-        private float UpdateSuspension(in BodyState body, GroundHit[] ground)
+        private float UpdateSuspension(in BodyState body, GroundHit[] ground, float dt)
         {
             float travel = spec.suspensionTravel;
             for (int i = 0; i < wheels.Length; i++)
             {
                 WheelState w = wheels[i];
-                float x = ground[i].Found ? travel + spec.wheelRadius - ground[i].Distance : 0f;
-                w.Grounded = x > 0f;
+                float distance = 0f;
+                if (ground[i].Found)
+                {
+                    Vec3 hard = body.Position + body.Right * (w.X - mass.CentreOfMass.X)
+                                + body.Up * (HardPointY - mass.CentreOfMass.Y) + body.Forward * (w.Z - mass.CentreOfMass.Z);
+                    w.Surface = ground[i].Surface;
+                    Vec3 top = hard - body.Up * ground[i].Distance;
+                    if (w.Surface.Rough > 0f) ground[i].Distance -= w.Surface.Rough * Surface.Roughness(top.X, top.Z);
+                    Settle(w, dt);
+                    distance = ground[i].Distance + w.Sinkage;
+                    w.ContactPoint = hard - body.Up * distance;
+                    w.Normal = ground[i].Normal;
+                    w.Velocity = body.Velocity + Vec3.Cross(body.AngularVelocity, w.ContactPoint - body.Position);
+                    w.Closing = -Vec3.Dot(w.Velocity, w.Normal);
+                }
+                w.Raw = ground[i].Found ? travel + spec.wheelRadius - distance : -1f;
+                w.Grounded = w.Raw > (w.Mate != null ? -BeamDrop : 0f);
+            }
+
+            foreach (WheelState w in wheels)
+            {
+                float x = w.Raw, closing = w.Closing, share = 1f;
+                if (w.Mate != null)
+                {
+                    // Both springs feel the average of the pair; a wheel in the air leaves its load to its partner.
+                    x = (Math.Max(x, -BeamDrop) + Math.Max(w.Mate.Raw, -BeamDrop)) * 0.5f;
+                    if (!w.Mate.Grounded) share = 2f; else closing = (closing + w.Mate.Closing) * 0.5f;
+                }
+                w.Effective = MathUtil.Clamp(x, 0f, travel);
+                w.Load = 0f;
                 if (!w.Grounded)
                 {
-                    w.Compression = w.Load = w.TreadX = w.TreadY = w.SlipRatio = w.SlipAngle = 0f;
+                    w.Compression = w.TreadX = w.TreadY = w.SlipRatio = w.SlipAngle = 0f;
                     w.Force = default;
                     continue;
                 }
-                Vec3 hard = body.Position + body.Right * (w.X - mass.CentreOfMass.X)
-                            + body.Up * (HardPointY - mass.CentreOfMass.Y) + body.Forward * (w.Z - mass.CentreOfMass.Z);
-                w.ContactPoint = hard - body.Up * ground[i].Distance;
-                w.Normal = ground[i].Normal;
-                w.Surface = ground[i].Surface;
-                w.Velocity = body.Velocity + Vec3.Cross(body.AngularVelocity, w.ContactPoint - body.Position);
-                float closing = -Vec3.Dot(w.Velocity, w.Normal);
-                w.Compression = Math.Min(x, travel);
-                w.Load = w.SpringMain * x + w.SpringHelper * Math.Max(0f, x - w.HelperStart)
+                w.Compression = Math.Min(w.Raw, travel);
+                if (x <= 0f) continue;
+                w.Load = share * (w.SpringMain * x + w.SpringHelper * Math.Max(0f, x - w.HelperStart)
                          + 14f * w.SpringMain * Math.Max(0f, x - (travel - 0.05f)) // rubber bump stop
-                         + w.Damper * (closing > 0f ? 0.8f : 1.2f) * closing;
+                         + w.Damper * (closing > 0f ? 0.8f : 1.2f) * closing);
             }
 
             // The anti-roll bar moves load across an axle but can never pull on the ground.
             for (int i = 0; i < wheels.Length; i += 2)
             {
                 WheelState a = wheels[i], b = wheels[i + 1];
-                float f = MathUtil.Clamp((a.Compression - b.Compression) * a.SpringMain * 0.8f, -Math.Max(0f, b.Load), Math.Max(0f, a.Load));
+                float f = MathUtil.Clamp((a.Effective - b.Effective) * a.SpringMain * 0.8f, -Math.Max(0f, b.Load), Math.Max(0f, a.Load));
                 if (a.Grounded) a.Load += f;
                 if (b.Grounded) b.Load -= f;
             }
@@ -303,6 +339,18 @@ namespace BharatTruck.Core
             return total;
         }
 
+        /// <summary>Soft ground gives way under the load, and more under a spinning tyre.</summary>
+        private void Settle(WheelState w, float dt)
+        {
+            Surface s = w.Surface;
+            float deep = 0f;
+            if (s.Sink > 0f)
+                deep = s.Sink * Math.Min(1.5f, (float)Math.Sqrt(Math.Max(0f, w.Load) / (w.Drives ? 2f : 1f) / 30000f)) // twin tyres share the load
+                       + s.Dig * MathUtil.Clamp01(Math.Abs(w.Spin * spec.wheelRadius - Speed) / 3f);
+            w.Sinkage += (deep - w.Sinkage) * Math.Min(1f, dt * 6f);
+            w.Plough = s.Drag * w.Sinkage + s.Thick * Math.Abs(Speed);
+        }
+
         private void PrepareTyres(in BodyState body, float totalLoad)
         {
             float tan = (float)Math.Tan(SteerAngle);
@@ -312,9 +360,9 @@ namespace BharatTruck.Core
                 // Ackermann: every steered wheel points around the same turning centre.
                 w.Steer = w.Steers && Math.Abs(tan) > 1e-4f ? (float)Math.Atan((w.Z - rearZ) / (wheelbase / tan - w.X)) : 0f;
                 // The load-sensing valve sends each wheel the share its weight can use.
-                w.BrakeTorque = airPressure * brakeNm * w.AbsRelease * (totalLoad > 1f ? w.Load / totalLoad : 0f)
+                w.BrakeTorque = airPressure * brakeNm * w.AbsRelease * w.Load / Math.Max(totalLoad, mass.Mass * Gravity)
                                 + (holding ? holdNm / wheels.Length : 0f);
-                w.SumX = w.SumY = 0f;
+                w.SumX = w.SumY = w.Turn = 0f;
                 if (!w.Grounded) continue;
                 Vec3 heading = body.Forward * (float)Math.Cos(w.Steer) + body.Right * (float)Math.Sin(w.Steer);
                 w.Along = (heading - w.Normal * Vec3.Dot(heading, w.Normal)).Normalized;
@@ -388,7 +436,11 @@ namespace BharatTruck.Core
                 engineSpeed = Math.Max(0f, engine);
                 axleTorque = clutchImpulse / h * ratio * efficiency;
                 clutchSum += clutchImpulse / dt;
-                foreach (WheelState w in wheels) w.Angle = (w.Angle + w.Spin * h) % (2f * (float)Math.PI);
+                foreach (WheelState w in wheels)
+                {
+                    w.Angle = (w.Angle + w.Spin * h) % (2f * (float)Math.PI);
+                    w.Turn += w.Spin / steps;
+                }
             }
             driveForce = clutchSum * ratio * efficiency / radius;
             if (EngineRunning && EngineRpm < 330f && !Automatic) EngineRunning = false; // stalled
@@ -400,13 +452,13 @@ namespace BharatTruck.Core
             w.Fx = 0f;
             if (!w.Grounded) return;
             float rim = w.Spin * spec.wheelRadius, slide = w.Vx - rim;
-            float stiffX = 31f * w.Load, stiffY = 11.7f * w.Load;
+            float stiffX = 31f * w.Surface.Stiffness * w.Load, stiffY = 11.7f * w.Surface.Stiffness * w.Load;
             w.TreadX = (w.TreadX + slide * h) / (1f + Math.Max(Math.Abs(w.Vx), Math.Abs(rim)) * h / 0.45f);
             w.TreadY = (w.TreadY + w.Vy * h) / (1f + Math.Abs(w.Vx) * h / 0.6f);
             float fx = -stiffX * (w.TreadX + 0.04f * slide), fy = -stiffY * (w.TreadY + 0.05f * w.Vy);
             float wanted = Hypot(fx, fy);
             // Locked or spinning tyres grip less than rolling ones.
-            float limit = w.Surface.Grip * w.Load * MathUtil.Lerp(1f, 0.78f, (Hypot(slide, w.Vy) - 0.6f) / 4f);
+            float limit = w.Surface.Grip * w.Load * MathUtil.Lerp(1f, w.Surface.Slide, (Hypot(slide, w.Vy) - 0.6f) / 4f);
             if (wanted > limit)
             {
                 fx *= limit / wanted;
@@ -425,13 +477,14 @@ namespace BharatTruck.Core
             {
                 if (!w.Grounded) continue;
                 float reference = Math.Max(Math.Abs(w.Vx), 1f);
-                w.SlipRatio = (w.Spin * radius - w.Vx) / reference;
+                // Averaged over the step, so a shaking tyre is not taken for a sliding one.
+                w.SlipRatio = (w.Turn * radius - w.Vx) / reference;
                 w.SlipAngle = (float)Math.Atan2(w.Vy, reference);
                 // ABS releases a wheel that is about to lock.
                 bool skid = foot > 0.05f && Math.Abs(w.Vx) > 1.8f && w.SlipRatio * Math.Sign(w.Vx) < -0.16f;
                 w.AbsRelease = skid ? Math.Max(0.08f, w.AbsRelease - dt * 14f) : Math.Min(1f, w.AbsRelease + dt * 5f);
                 AbsActive |= skid;
-                w.Force = w.Normal * w.Load + w.Along * w.SumX + w.Side * w.SumY;
+                w.Force = w.Normal * w.Load + w.Along * (w.SumX - w.Plough * w.Load * MathUtil.Clamp(w.Vx / 0.3f, -1f, 1f)) + w.Side * w.SumY;
             }
         }
 

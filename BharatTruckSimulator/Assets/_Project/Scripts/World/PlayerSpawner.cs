@@ -12,6 +12,7 @@ namespace BharatTruck.World
         [SerializeField] private Transform spawnPoint;
         [SerializeField] private VehicleInputHub input;
         [SerializeField] private CameraSwitcher cameraSwitcher;
+        [SerializeField] private OffroadArea offroad;
         [SerializeField] private float fallRespawnY = -10f;
 
         private bool mirrorsShown;
@@ -23,6 +24,9 @@ namespace BharatTruck.World
         public TruckVisuals Visuals { get; private set; }
         public TruckCatalogue Catalogue => catalogue;
         public int SelectedIndex { get; private set; }
+        /// <summary>Off-road section the player last travelled to, or -1 on the test ground.</summary>
+        public int Place { get; private set; } = -1;
+        public string PlaceName => Place < 0 ? "test ground" : offroad.Map.Sections[Place].Id;
         /// <summary>True while a menu is open: the truck is held on its brakes.</summary>
         public bool ControlsLocked { get; set; }
         /// <summary>Switched off by the HUD on the lowest graphics tier.</summary>
@@ -36,13 +40,15 @@ namespace BharatTruck.World
             cameraSwitcher = switcher;
         }
 
+        public void ConfigureOffroad(OffroadArea area) => offroad = area;
+
         private void Start()
         {
             string saved = GarageStore.Truck;
             SelectTruck(Mathf.Max(0, System.Array.FindIndex(catalogue.trucks, t => t.id == saved)));
         }
 
-        /// <summary>Replaces the truck with another from the catalogue, parked at the spawn point.</summary>
+        /// <summary>Replaces the truck with another from the catalogue, parked at the place last travelled to.</summary>
         public void SelectTruck(int index)
         {
             bool lights = Visuals != null && Visuals.LightsOn;
@@ -53,7 +59,8 @@ namespace BharatTruck.World
             }
             SelectedIndex = index;
             TruckCatalogue.Entry entry = catalogue.trucks[index];
-            Truck = Instantiate(entry.prefab, spawnPoint.position, spawnPoint.rotation);
+            Pose park = Place < 0 ? new Pose(spawnPoint.position, spawnPoint.rotation) : offroad.SectionPose(Place);
+            Truck = Instantiate(entry.prefab, park.position, park.rotation);
             Truck.name = "PlayerTruck";
             Visuals = Truck.GetComponent<TruckVisuals>();
             Visuals.SetLights(lights);
@@ -137,10 +144,25 @@ namespace BharatTruck.World
             if (Truck != null) Truck.TryCycleLoad();
         }
 
+        /// <summary>Back to the spawn point, or to the nearest point of the trail when off-road.</summary>
         public void Respawn()
         {
             if (Truck == null) return;
-            Truck.Teleport(spawnPoint.position, spawnPoint.rotation);
+            Vector3 at = Truck.transform.position;
+            Park(offroad.Contains(at) ? offroad.NearestPose(at) : new Pose(spawnPoint.position, spawnPoint.rotation));
+        }
+
+        /// <summary>Takes the truck to the next off-road section, and after the last one back to the test ground.</summary>
+        public void Travel()
+        {
+            if (Truck == null) return;
+            Place = Place + 1 < offroad.Map.Sections.Length ? Place + 1 : -1;
+            Park(Place < 0 ? new Pose(spawnPoint.position, spawnPoint.rotation) : offroad.SectionPose(Place));
+        }
+
+        private void Park(Pose pose)
+        {
+            Truck.Teleport(pose.position, pose.rotation);
             cameraSwitcher.SnapToTarget();
         }
 

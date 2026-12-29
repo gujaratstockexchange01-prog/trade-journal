@@ -28,6 +28,7 @@ namespace BharatTruck.Editor
             BuildLighting();
             TerrainBuilder.Build();
             BuildProps();
+            OffroadArea offroad = OffroadBuilder.Build();
 
             var spawnPoint = new GameObject("PlayerSpawnPoint").transform;
             spawnPoint.position = new Vector3(TestGroundShape.TurnRadius, TestGroundShape.BaseHeight + 0.2f, -60f);
@@ -46,8 +47,11 @@ namespace BharatTruck.Editor
             var input = systems.AddComponent<VehicleInputHub>();
             var spawner = systems.AddComponent<PlayerSpawner>();
             spawner.Configure(trucks, spawnPoint, input, switcher);
+            spawner.ConfigureOffroad(offroad);
+            var effects = new GameObject("WheelEffects").AddComponent<WheelEffects>();
+            effects.Configure(spawner, offroad, OffroadBuilder.DustMaterial(), OffroadBuilder.BitMaterial(), OffroadBuilder.TrackMaterial());
 
-            BuildHud(input, keyboard, spawner, switcher, graphics, trucks);
+            BuildHud(input, keyboard, spawner, switcher, graphics, trucks, effects);
 
             ProjectPaths.EnsureFolderFor(ProjectPaths.Scene);
             EditorSceneManager.SaveScene(scene, ProjectPaths.Scene);
@@ -125,7 +129,7 @@ namespace BharatTruck.Editor
         }
 
         private static void BuildHud(VehicleInputHub input, KeyboardVehicleInput keyboard, PlayerSpawner spawner,
-            CameraSwitcher switcher, GraphicsQualityManager graphics, TruckCatalogue trucks)
+            CameraSwitcher switcher, GraphicsQualityManager graphics, TruckCatalogue trucks, WheelEffects effects)
         {
             roundSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
             boxSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
@@ -177,6 +181,8 @@ namespace BharatTruck.Editor
             Button lights = MakeButton("LightsButton", "LIGHTS", topRight, new Vector2(-450f, -170f), new Vector2(270f, 90f));
             Button tip = MakeButton("TipButton", "TIP BODY", topLeft, new Vector2(165f, -280f), new Vector2(280f, 90f));
 
+            Button travel = MakeButton("TravelButton", "OFF-ROAD", topLeft, new Vector2(465f, -280f), new Vector2(290f, 90f));
+
             Text speed = Label("SpeedText", safe, topCentre, new Vector2(0f, -60f), new Vector2(420f, 90f), "0 km/h", 72);
             Text info = Label("InfoText", safe, topCentre, new Vector2(0f, -130f), new Vector2(420f, 50f), "D1", 36);
             Text status = Label("StatusText", safe, topCentre, new Vector2(0f, -178f), new Vector2(520f, 44f), "ROAD", 30);
@@ -186,6 +192,7 @@ namespace BharatTruck.Editor
             hud.Configure(spawner, switcher, graphics, speed, info, direction, cameraSwitch, reset, quality);
             hud.ConfigureDrivetrain(status, transmission, shiftUp, shiftDown, differential, load, clutch.gameObject);
             hud.ConfigureGarage(BuildGarage(), openGarage, lights, tip);
+            hud.ConfigureOffroad(effects, travel);
 
             GaragePanel BuildGarage()
             {

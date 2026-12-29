@@ -13,6 +13,8 @@ namespace BharatTruck.Editor
         public const string TruckConfigs = Root + "/Config/Trucks";
         public const string TruckAssets = Root + "/Generated/Trucks";
         public const string TruckCatalogue = Root + "/Config/TruckCatalogue.asset";
+        public const string OffroadMap = Root + "/Models/Terrain/offroad.bytes";
+        public const string OffroadAssets = Root + "/Generated/Offroad";
         public const string Materials = Root + "/Materials";
         public const string Terrain = Root + "/Terrain";
 

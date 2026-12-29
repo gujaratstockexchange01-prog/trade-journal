@@ -128,6 +128,45 @@ namespace BharatTruck.Tests
         }
 
         [UnityTest]
+        public IEnumerator Offroad_EverySection_CanBeReached_AndDriven_WithEffects()
+        {
+            var effects = UnityEngine.Object.FindFirstObjectByType<WheelEffects>();
+            var expected = new[] { SurfaceType.Broken, SurfaceType.Gravel, SurfaceType.Mud, SurfaceType.Rock, SurfaceType.Dirt, SurfaceType.Sand };
+            for (int section = 0; section < expected.Length; section++)
+            {
+                spawner.Travel();
+                Assert.That(spawner.Place, Is.EqualTo(section));
+                yield return new WaitForSeconds(2f);
+                Assert.That(truck.GroundedWheelCount, Is.GreaterThanOrEqualTo(truck.WheelCount - 1), spawner.PlaceName);
+                Vector3 start = truck.transform.position;
+                int pieces = effects.TrackPieces, thrown = 0;
+                bool found = false;
+                gas.OnPointerDown(gasPointer);
+                float end = Time.time + 4f;
+                while (Time.time < end)
+                {
+                    found |= truck.Surface == expected[section];
+                    thrown = Mathf.Max(thrown, effects.DustCount + effects.BitCount);
+                    Assert.That(truck.transform.up.y, Is.GreaterThan(0.85f), spawner.PlaceName);
+                    yield return null;
+                }
+                gas.OnPointerUp(gasPointer);
+                Assert.That(found, Is.True, spawner.PlaceName + " ground");
+                Assert.That((truck.transform.position - start).magnitude, Is.GreaterThan(4f), spawner.PlaceName);
+                Assert.That(thrown, Is.GreaterThan(0), spawner.PlaceName + " particles");
+                if (expected[section] != SurfaceType.Broken) Assert.That(effects.TrackPieces, Is.GreaterThan(pieces), spawner.PlaceName + " tracks");
+
+                spawner.Respawn();
+                yield return new WaitForSeconds(1f);
+                Assert.That((truck.transform.position - start).magnitude, Is.LessThan(40f), "reset stays on the trail");
+            }
+            spawner.Travel();
+            Assert.That(spawner.Place, Is.EqualTo(-1));
+            yield return new WaitForSeconds(1f);
+            Assert.That(truck.Surface, Is.EqualTo(SurfaceType.Asphalt));
+        }
+
+        [UnityTest]
         public IEnumerator Ramp18_FullTruck_HoldsAndClimbs()
         {
             truck.SetLoad(2);

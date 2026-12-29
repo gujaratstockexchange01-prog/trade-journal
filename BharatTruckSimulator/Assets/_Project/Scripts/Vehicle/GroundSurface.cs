@@ -8,6 +8,9 @@ namespace BharatTruck.Vehicle
     {
         [SerializeField] private SurfaceType surface = SurfaceType.Asphalt;
 
+        /// <summary>Used by the scene builder.</summary>
+        public void Configure(SurfaceType type) => surface = type;
+
         public virtual SurfaceType At(Vector3 worldPoint) => surface;
     }
 }

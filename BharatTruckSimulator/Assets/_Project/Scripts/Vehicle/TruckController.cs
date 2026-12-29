@@ -25,6 +25,7 @@ namespace BharatTruck.Vehicle
         private Rigidbody body;
         private HeavyTruck truck;
         private GroundHit[] ground;
+        private SurfaceType[] wheelSurfaces;
         private TruckControls controls;
         private int loadIndex;
 
@@ -44,6 +45,10 @@ namespace BharatTruck.Vehicle
         public string LoadLabel => config.physics.loads[loadIndex].label;
         public float MassKg => body != null ? body.mass : 0f;
         public SurfaceType Surface { get; private set; }
+        /// <summary>Wheel states, left then right for each axle; null before the truck is set up.</summary>
+        public WheelState[] Wheels => truck?.Wheels;
+        public SurfaceType SurfaceUnder(int wheel) => wheelSurfaces[wheel];
+        public float WheelRadius => config.physics.wheelRadius;
         public int WheelCount => wheelVisuals.Length;
 
         public int GroundedWheelCount
@@ -91,6 +96,7 @@ namespace BharatTruck.Vehicle
 
             truck = new HeavyTruck(config.physics);
             ground = new GroundHit[truck.Wheels.Length];
+            wheelSurfaces = new SurfaceType[ground.Length];
             body.linearDamping = 0f;
             body.angularDamping = 0.1f;
             body.interpolation = RigidbodyInterpolation.Interpolate;
@@ -192,7 +198,7 @@ namespace BharatTruck.Vehicle
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                 ground[i].Found = found && Vector3.Dot(hit.normal, up) > 0.3f;
                 if (!ground[i].Found) continue;
-                SurfaceType type = SurfaceOf(hit);
+                SurfaceType type = wheelSurfaces[i] = SurfaceOf(hit);
                 if (truck.Wheels[i].Drives) Surface = type;
                 ground[i].Distance = Mathf.Max(0.05f, hit.distance - ProbeStart);
                 ground[i].Normal = ToCore(hit.normal);

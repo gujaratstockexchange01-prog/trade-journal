@@ -29,8 +29,10 @@ namespace BharatTruck.UI
         [SerializeField] private GameObject clutchPedal;
         [SerializeField] private Button garageButton, lightsButton, tipButton;
         [SerializeField] private GaragePanel garage;
+        [SerializeField] private WheelEffects effects;
+        [SerializeField] private Button travelButton;
 
-        private Text directionLabel, cameraLabel, qualityLabel, transmissionLabel, differentialLabel, loadLabel, lightsLabel, tipLabel;
+        private Text directionLabel, cameraLabel, qualityLabel, transmissionLabel, differentialLabel, loadLabel, lightsLabel, tipLabel, travelLabel;
         private int shownSpeed = -1, shownRpm = -1;
         private string shownGear;
 
@@ -68,6 +70,12 @@ namespace BharatTruck.UI
             tipButton = tip;
         }
 
+        public void ConfigureOffroad(WheelEffects wheelEffects, Button travel)
+        {
+            effects = wheelEffects;
+            travelButton = travel;
+        }
+
         private void Awake()
         {
             directionLabel = directionButton.GetComponentInChildren<Text>();
@@ -78,6 +86,7 @@ namespace BharatTruck.UI
             loadLabel = loadButton.GetComponentInChildren<Text>();
             lightsLabel = lightsButton.GetComponentInChildren<Text>();
             tipLabel = tipButton.GetComponentInChildren<Text>();
+            travelLabel = travelButton.GetComponentInChildren<Text>();
 
             directionButton.onClick.AddListener(spawner.ToggleDirection);
             cameraButton.onClick.AddListener(cameraSwitcher.SwitchNext);
@@ -91,6 +100,7 @@ namespace BharatTruck.UI
             garageButton.onClick.AddListener(garage.Open);
             lightsButton.onClick.AddListener(spawner.ToggleLights);
             tipButton.onClick.AddListener(spawner.ToggleTip);
+            travelButton.onClick.AddListener(spawner.Travel);
         }
 
         private void Update()
@@ -109,6 +119,12 @@ namespace BharatTruck.UI
             };
 
             spawner.LiveMirrors = graphics.Current != GraphicsTier.Low;
+            effects.Budget = graphics.Current switch { GraphicsTier.Low => 0.35f, GraphicsTier.Medium => 0.7f, _ => 1f };
+            travelLabel.text = spawner.Place switch
+            {
+                0 => "AT: VILLAGE", 1 => "AT: GRAVEL", 2 => "AT: MUD", 3 => "AT: ROCKS", 4 => "AT: HILL", 5 => "AT: SAND PIT",
+                _ => "OFF-ROAD"
+            };
 
             TruckController truck = spawner.Truck;
             if (truck == null) return;
@@ -157,7 +173,11 @@ namespace BharatTruck.UI
         private static string SurfaceLabel(SurfaceType surface) => surface switch
         {
             SurfaceType.Sand => "SAND",
-            SurfaceType.Dirt => "UNEVEN DIRT",
+            SurfaceType.Dirt => "DIRT",
+            SurfaceType.Broken => "BROKEN ROAD",
+            SurfaceType.Gravel => "GRAVEL",
+            SurfaceType.Mud => "MUD",
+            SurfaceType.Rock => "ROCK",
             SurfaceType.Grass => "GRASS",
             _ => "ROAD"
         };

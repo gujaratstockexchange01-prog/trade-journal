@@ -1,6 +1,6 @@
 # Bharat Truck Simulator
 
-Standalone Unity 6 (6000.3 LTS) URP project for Android. **Stage 1: drivable prototype. Stage 2: heavy-truck physics. Stage 3: six Indian heavy trucks and a garage.**
+Standalone Unity 6 (6000.3 LTS) URP project for Android. **Stage 1: drivable prototype. Stage 2: heavy-truck physics. Stage 3: six Indian heavy trucks and a garage. Stage 4: off-road valley.**
 It shares a repository with Trade Journal but nothing else.
 
 ## Status
@@ -8,9 +8,9 @@ It shares a repository with Trade Journal but nothing else.
 | Check | Result |
 |---|---|
 | All scripts compile with Unity 6000.3.28f1's compiler (editor and Android IL2CPP profiles) | Passed |
-| 84 engine-independent tests: the real `HeavyTruck` physics on flat road, 12% and 18% slopes, sand and uneven ground; all six trucks driven empty, full and overloaded; the six model files; terrain and quality tier | Passed |
+| 103 engine-independent tests: the real `HeavyTruck` physics on flat road, slopes and uneven ground; seven kinds of ground compared; all six trucks driven over the whole 1.1 km off-road trail, empty and full; the model and map files; terrain and quality tier | Passed |
 | Project import and scene generation | **Not run**: needs a Unity licence |
-| 8 play-mode tests (driving, and choosing, painting and driving every truck), 3 project configuration tests | Written and compiling, **not run** |
+| 9 play-mode tests (driving, every truck in the garage, every off-road section with its wheel effects), 3 project configuration tests | Written and compiling, **not run** |
 | Android APK build, run on a phone | **Not run** |
 
 The engine-independent tests use a small rigid body that is integrated like PhysX, not PhysX itself.
@@ -34,15 +34,37 @@ After the first import, commit the generated `Scenes`, `Prefabs`, `Config`, `Gen
 | Brake | BRAKE | S or Space |
 | Drive / reverse (nearly stopped) | DRIVE button | R |
 | Camera: chase, cabin, top | CAM | C |
-| Return to spawn | RESET | Backspace |
+| Return to spawn, or to the trail when off-road | RESET | Backspace |
 | Graphics: low, medium, high | GFX | - |
 | Automatic / manual gearbox (manual starts in neutral) | AUTO | M |
 | Manual: clutch, gear up, gear down | CLUTCH, GEAR +, GEAR - | Shift, E, Q |
 | Differential: open, limited slip, locked | DIFF | F |
 | Load: empty, half, full, 35% over (stopped) | LOAD | L |
+| Travel to the next off-road section, then back to the test ground | OFF-ROAD | - |
 | Garage: choose and repaint a truck, drag to look around | GARAGE | - |
 | Headlights | LIGHTS | N |
 | Raise / lower the body and drop the load (tipper or dumper, stopped) | TIP BODY | T |
+
+## Off-road valley
+
+A 529 m square valley with a 1.1 km trail: broken village road, gravel, mud with puddles, rocks, a steep hill (up to 22%) and a sand quarry.
+
+| Ground | Grip | Tyre sinks (full 16 t truck) | Top speed | 40-0 km/h |
+|---|---|---|---|---|
+| Tarmac | 0.85 | 0 | 78 km/h | 9.9 m |
+| Broken road | 0.74 | 0 | 77 km/h | 9.8 m |
+| Rock | 0.70 | 0 | 75 km/h | 9.7 m |
+| Dirt | 0.62 | 0.8 cm | 70 km/h | 11.3 m |
+| Gravel | 0.58 | 1.2 cm | 65 km/h | 12.3 m |
+| Sand | 0.48 | 4.9 cm | 29 km/h | 13.0 m |
+| Mud | 0.40 | 8.3 cm | 27 km/h | 15.4 m |
+
+Figures are for the Deccan Hauler at its rated load, from `OffroadTests`. Spinning wheels dig deeper into sand and mud.
+Close rear axles share a balance beam, so both keep their load over stones. A heavily overloaded truck can get stuck in sand.
+
+The land is described once, in `Tools/terrain/terrain.js`; `export.js` there bakes it into `Models/Terrain/offroad.bytes`.
+For phones it is built as 16 culled tiles with at most four ground textures each (one pass), stones are merged per tile,
+and tyre dust, mud and tracks take three draw calls with fewer particles on lower graphics tiers.
 
 ## Trucks
 
@@ -70,10 +92,10 @@ python3 Tools/offline_check.py         # compile + logic tests only, needs Docke
 
 ## Layout (`Assets/_Project`)
 
-- `Scripts/Core`: `HeavyTruck` (engine, clutch, gearbox, differential, springs, tyres, brakes) and terrain maths, with no engine dependency
+- `Scripts/Core`: `HeavyTruck` (engine, clutch, gearbox, differential, springs, tyres, brakes), `Surface` (ground kinds), `OffroadMap` and terrain maths, with no engine dependency
 - `Scripts/Vehicle`: `TruckController` runs that model on a Rigidbody with ray-cast wheels; `TruckConfig` holds all truck tuning data; `TruckVisuals` moves the steering wheel, dials, lamps, mirrors and tipping body; `TruckCatalogue` lists the trucks
 - `Scripts/Input`, `Cameras`, `World`, `UI`, `Settings`: one assembly each
-- `Models/Trucks`: the six trucks (geometry and specification)
+- `Models/Trucks`: the six trucks (geometry and specification); `Models/Terrain`: the baked off-road map
 - `Editor`: generates the prefabs, terrain and scene; Android builds
 - `Settings/Rendering`: URP assets for the three quality tiers
 - `Tests/EditMode`, `Tests/PlayMode`

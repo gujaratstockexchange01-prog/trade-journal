@@ -74,7 +74,7 @@ namespace BharatTruck.Editor
         private static float ToMetres(int index, int resolution) =>
             (index / (resolution - 1f) - 0.5f) * TestGroundShape.Size;
 
-        private static Material TerrainMaterial()
+        internal static Material TerrainMaterial()
         {
             string path = ProjectPaths.Materials + "/TestGroundTerrain.mat";
             var material = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -85,7 +85,7 @@ namespace BharatTruck.Editor
             return material;
         }
 
-        private static TerrainLayer Layer(string name, Color a, Color b, float tileSize)
+        internal static TerrainLayer Layer(string name, Color a, Color b, float tileSize)
         {
             string layerPath = $"{ProjectPaths.Terrain}/{name}.terrainlayer";
             var layer = AssetDatabase.LoadAssetAtPath<TerrainLayer>(layerPath);
