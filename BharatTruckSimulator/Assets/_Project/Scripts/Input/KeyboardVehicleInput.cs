@@ -15,6 +15,7 @@ namespace BharatTruck.Input
         public bool DifferentialDown => WasPressed(Key.F);
         public bool LoadDown => WasPressed(Key.L);
         public bool LightsDown => WasPressed(Key.N);
+        public bool ActionDown => WasPressed(Key.G);
         public bool TipDown => WasPressed(Key.T);
         public float Clutch => IsHeld(Key.LeftShift, Key.RightShift) ? 1f : 0f;
 

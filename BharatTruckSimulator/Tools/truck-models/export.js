@@ -44,7 +44,7 @@ M.TRUCKS.forEach((d, order) => {
   for (const v of [d.tare, d.load, d.nm, d.top, s.radius, s.halfTrack, s.final, s.reverse, s.maxRpm, s.upRpm, s.peakFrom, s.peakTo, s.engineInertia, s.shiftTime, s.dragArea, s.brakeG, s.bodyCom[1], s.bodyCom[2], s.cargoCom[1], s.cargoCom[2]]) w.f32(v || 0);
   w.floats(d.axles); w.floats(g || []);
   w.i32(keys.length); for (const k of keys) { w.str(k); w.i32(model.body.c[k]); }
-  const at = { eye: [-a.eye.x, a.eye.y, a.eye.z], steering: [-a.steering.x, a.steering.y, a.steering.z, a.steering.tilt], heap: [a.heap.y, a.heap.z, a.heap.w, a.heap.l, a.heap.h] };
+  const at = { eye: [-a.eye.x, a.eye.y, a.eye.z], steering: [-a.steering.x, a.steering.y, a.steering.z, a.steering.tilt], heap: [a.heap.y, a.heap.z, a.heap.w, a.heap.l, a.heap.h], bay: [a.bay.y, a.bay.z, a.bay.w, a.bay.l, a.bay.h, a.bay.hinge.y, a.bay.hinge.z] };
   a.dials.forEach((q, i) => at['dial' + i] = [-q.x, q.y, q.z, q.r, q.tilt]); a.mirrors.forEach((q, i) => at['mirror' + i] = [-q.x, q.y, q.z, q.w, q.h]); a.lamps.forEach((q, i) => at['lamp' + i] = [-q.x, q.y, q.z]);
   if (a.hinge) at.hinge = [a.hinge.y, a.hinge.z]; if (a.gate) at.gate = [a.gate.y, a.gate.z]; if (a.ram) at.ram = [a.ram.bottom.y, a.ram.bottom.z, a.ram.top.y, a.ram.top.z];
   w.i32(Object.keys(at).length); for (const k in at) { w.str(k); w.floats(at[k]); }

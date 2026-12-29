@@ -51,6 +51,30 @@ namespace BharatTruck.Tests
             ClearStats();
         }
 
+        /// <summary>Cargo that rides along: it moves the centre of mass and is shaken loose. Null for a fixed weight.</summary>
+        public CargoLoad Cargo { get; private set; }
+
+        public TruckRig Carry(CargoLoad cargo)
+        {
+            Cargo = cargo;
+            UpdateCargo();
+            return this;
+        }
+
+        /// <summary>Call after cargo was added or taken off. The truck stays where it is while its centre of mass moves.</summary>
+        public void UpdateCargo()
+        {
+            Vec3 before = Truck.Mass.CentreOfMass;
+            Truck.SetCargo(Cargo.Kg, Cargo.CentreOfMass);
+            Vec3 moved = Truck.Mass.CentreOfMass - before;
+            Position += ToWorld(moved);
+        }
+
+        /// <summary>Turns a direction in truck space into world space.</summary>
+        public Vec3 ToWorld(Vec3 local) => Right * local.X + Up * local.Y + Forward * local.Z;
+        /// <summary>World position of a point in truck space.</summary>
+        public Vec3 PointAt(Vec3 local) => Position + ToWorld(local - Truck.Mass.CentreOfMass);
+
         public float Kmh => Truck.Speed * MathUtil.MpsToKmh;
 
         public void ClearStats()
@@ -103,6 +127,12 @@ namespace BharatTruck.Tests
             }
 
             Velocity += force * (Dt / mass.Mass);
+            if (Cargo != null)
+            {
+                float held = Cargo.Kg, across = Cargo.OffsetX;
+                Cargo.Ride(Dt, force * (1f / mass.Mass), Right, Up, Truck.Speed);
+                if (held != Cargo.Kg || across != Cargo.OffsetX) UpdateCargo();
+            }
             Spin += Right * (Vec3.Dot(torque, Right) / mass.Inertia.X * Dt) + Up * (Vec3.Dot(torque, Up) / mass.Inertia.Y * Dt)
                     + Forward * (Vec3.Dot(torque, Forward) / mass.Inertia.Z * Dt);
             Spin *= 1f - 0.1f * Dt;

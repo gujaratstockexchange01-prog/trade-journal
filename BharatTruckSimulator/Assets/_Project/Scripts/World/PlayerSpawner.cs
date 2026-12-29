@@ -29,6 +29,8 @@ namespace BharatTruck.World
         public string PlaceName => Place < 0 ? "test ground" : offroad.Map.Sections[Place].Id;
         /// <summary>True while a menu is open: the truck is held on its brakes.</summary>
         public bool ControlsLocked { get; set; }
+        /// <summary>True during a haulage job: the load presets are off then.</summary>
+        public bool CargoLocked { get; set; }
         /// <summary>Switched off by the HUD on the lowest graphics tier.</summary>
         public bool LiveMirrors { get; set; } = true;
 
@@ -141,7 +143,7 @@ namespace BharatTruck.World
 
         public void CycleLoad()
         {
-            if (Truck != null) Truck.TryCycleLoad();
+            if (Truck != null && !CargoLocked) Truck.TryCycleLoad();
         }
 
         /// <summary>Back to the spawn point, or to the nearest point of the trail when off-road.</summary>
@@ -158,6 +160,14 @@ namespace BharatTruck.World
             if (Truck == null) return;
             Place = Place + 1 < offroad.Map.Sections.Length ? Place + 1 : -1;
             Park(Place < 0 ? new Pose(spawnPoint.position, spawnPoint.rotation) : offroad.SectionPose(Place));
+        }
+
+        /// <summary>Puts the truck on the trail a little before a work yard.</summary>
+        public void TravelToYard(string yard)
+        {
+            Pose pose = offroad.YardApproach(yard, out int section);
+            Place = section;
+            Park(pose);
         }
 
         private void Park(Pose pose)

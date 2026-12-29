@@ -240,5 +240,51 @@ namespace BharatTruck.Tests
             yield return new WaitForSeconds(1f);
             Assert.That(Vector3.Distance(truck.transform.position, start), Is.LessThan(2f));
         }
+
+        [UnityTest]
+        public IEnumerator Job_TipperIsLoaded_Delivers_AndIsPaid()
+        {
+            var haul = UnityEngine.Object.FindFirstObjectByType<HaulDirector>();
+            var offroad = UnityEngine.Object.FindFirstObjectByType<OffroadArea>();
+            spawner.SelectTruck(System.Array.FindIndex(spawner.Catalogue.trucks, t => t.type == "Tipper"));
+            yield return new WaitForSeconds(1f);
+            truck = spawner.Truck;
+            haul.StartJob(2);
+            HaulJob job = haul.Job;
+            yield return new WaitForSeconds(1f);
+            Assert.That(truck.Cargo.Kg, Is.EqualTo(0f));
+            Assert.That(haul.ActionLabel, Is.Null, "no loading away from the digger");
+            float emptyMass = truck.MassKg;
+
+            ParkInYard(job.Order.From);
+            yield return WaitUntil(() => haul.ActionLabel == "LOAD CARGO", 5f, "the digger is in reach");
+            haul.Act();
+            yield return WaitUntil(() => job.Loaded, 60f, "loading ends");
+            Assert.That(truck.Cargo.Kg, Is.EqualTo(job.Kg).Within(1f));
+            Assert.That(truck.MassKg, Is.EqualTo(emptyMass + job.Kg).Within(2f));
+
+            // The trail itself is driven by the edit-mode tests; here the truck only moves under its own power.
+            gas.OnPointerDown(gasPointer);
+            yield return WaitUntil(() => truck.SpeedKmh > 5f, 15f, "pulls away loaded");
+            gas.OnPointerUp(gasPointer);
+
+            ParkInYard(job.Order.To);
+            yield return WaitUntil(() => haul.ActionLabel == "RAISE BODY", 5f, "stands in the zone");
+            int money = HaulStore.Money;
+            haul.Act();
+            yield return WaitUntil(() => haul.Job == null, 40f, "delivery is accepted");
+            Assert.That(haul.LastJob, Is.SameAs(job));
+            Assert.That(haul.Receipt.Accepted, Is.True);
+            Assert.That(HaulStore.Money, Is.EqualTo(money + Mathf.RoundToInt(haul.Receipt.Total)));
+            Assert.That(truck.MassKg, Is.EqualTo(emptyMass).Within(2f));
+            Assert.That(job.Wasted, Is.EqualTo(0f));
+            yield return WaitUntil(() => UnityEngine.Object.FindFirstObjectByType<HaulPanel>() != null, 6f, "the slip is shown");
+
+            void ParkInYard(string id)
+            {
+                OffroadMap.Yard yard = offroad.Map.YardOf(id);
+                truck.Teleport(offroad.ToWorld(yard.Centre) + Vector3.up * 0.3f, Quaternion.LookRotation(new Vector3(yard.Forward.X, 0f, yard.Forward.Z)));
+            }
+        }
     }
 }

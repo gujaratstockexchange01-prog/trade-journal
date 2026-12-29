@@ -222,7 +222,7 @@ const TruckModels = T => {
       k.box(W * 2, tall - fl + .25, .08, 'trim', 'paint', 0, (tall + fl) / 2 + .12, z0 - .04).box(W * 2, tall - fl, .07, 'main', 'paint', 0, (tall + fl) / 2, z1 + .035); for (const x of [-1.1, -.4, .4, 1.1]) k.box(.09, tall - fl, .05, 'trim', 'paint', x, (tall + fl) / 2, z1 - .01); k.box(W * 2 + .08, .09, .1, 'yellow', 'paint', 0, tall, z1 + .02);
       if (d.wheels > 6) { for (let i = 0; i < 5; i++) k.add(new T.TorusGeometry(W - .02, .024, 5, 14, Math.PI).scale(1, .42, 1), 'steel', 'metal', 0, tall, z0 - .4 - i * (L - .8) / 4); k.box(.3, .2, L - .5, 'green', 'matte', .0, tall + W * .42 + .08, m, 0, 0, 0, .08); } // hoops and rolled tarpaulin
       else k.cyl(.17, .17, W * 1.8, 10, 'green', 'matte', 0, tall + .3, z0 - .1, 0, 0, Math.PI / 2);
-      a.board = { y: fl + (tall - fl) * .5, z: z1 - .045 };
+      a.board = { y: fl + (tall - fl) * .5, z: z1 - .045 }; a.bay = { y: fl + .06, z: m, w: 1.18, l: L * .48, h: tall - fl - .06, hinge: { y: 0, z: 0 } };
       return;
     }
     a.tips = true;
@@ -233,10 +233,10 @@ const TruckModels = T => {
       for (const s of BOTH) { k.box(.05, tall - fl + .02, L, 'main', 'paint', s * (W - .02), (tall + fl) / 2, m, 0, 0, -s * lean).box(.13, .13, L + .04, 'main', 'paint', s * (W + .02), tall, m, 0, 0, 0, .03).box(.1, .12, L, 'trim', 'paint', s * (W - .02), fl + .04, m); for (let i = 0; i <= n; i++) k.box(.09, tall - fl - .08, .1, 'main', 'paint', s * (W + .03), (tall + fl) / 2, z0 - .06 - i * (L - .14) / n, 0, 0, -s * lean, .02); k.box(.02, .1, L - .3, 'white', 'paint', s * (W + .075), fl + .28, m, 0, 0, 0, 0); for (let i = 0; i < 8; i++) k.box(.022, .1, .32, 'red', 'paint', s * (W + .076), fl + .28, z0 - .5 - i * .72, 0, 0, 0, 0); }
       k.box(W * 2, tall - fl + .3, .07, 'main', 'paint', 0, (tall + fl) / 2 + .15, z0 - .04).box(W * 2, .06, .6, 'main', 'paint', 0, tall + .3, z0 + .2, .06); for (const x of [-.8, 0, .8]) k.box(.1, tall - fl, .07, 'trim', 'paint', x, (tall + fl) / 2, z0 + .02);
       a.gate = { y: tall + .02, z: z1 + .02 }; gate.box(W * 2 - .06, tall - fl - .05, .07, 'main', 'paint', 0, (tall + fl) / 2 + .02, z1 + .04); for (const y of [.3, .75]) gate.box(W * 2 - .1, .1, .06, 'trim', 'paint', 0, fl + (tall - fl) * y + .08, z1 - .01); for (const s of BOTH) gate.rod(.05, .16, 8, 'steel', 'metal', s * (W - .05), tall + .02, z1 + .02);
-      a.board = { y: fl + (tall - fl) * .58, z: z1 - .05 };
+      a.board = { y: fl + (tall - fl) * .58, z: z1 - .05 }; a.bay = { y: fl + .06, z: m, w: 1.18, l: L * .48, h: tall - fl - .06, hinge: a.hinge };
     } else {
       // Rock body: tapered floor, no tailgate, canopy over the cab.
-      const tall = d.wheels > 10 ? 2.95 : 2.8, tail = -4.35, lip = fl + .75; a.hinge = { y: fl - .06, z: -3.75 }; a.heap = { y: fl + .1, z: -.9, w: 1.08, l: 2.35, h: tall - fl - .1 };
+      const tall = d.wheels > 10 ? 2.95 : 2.8, tail = -4.35, lip = fl + .75; a.hinge = { y: fl - .06, z: -3.75 }; a.heap = { y: fl + .1, z: -.9, w: 1.08, l: 2.35, h: tall - fl - .1 }; a.bay = { y: fl + .06, z: -.95, w: 1.18, l: 2.75, h: tall - fl - .06, hinge: a.hinge };
       const prof = [[z0, fl], [-3.3, fl], [tail, lip], [tail + .12, lip + .75], [-2.9, tall], [z0, tall]];
       for (const s of BOTH) { k.side(prof, null, .07, 'main', 'paint', s * W); k.box(.17, .15, z0 + 2.9, 'trim', 'paint', s * W, tall, (z0 - 2.9) / 2, 0, 0, 0, .03).bar([s * W, tall, -2.9], [s * W, lip + .75, tail + .12], .075, 'trim', 'paint', 6);
         for (let i = 0; i < 6; i++) k.box(.13, tall - fl - .1, .13, 'main', 'paint', s * (W + .05), (tall + fl) / 2, z0 - .12 - i * .92, 0, 0, 0, .03); k.box(.11, .13, z0 + 3.2, 'main', 'paint', s * (W + .04), fl + .45 * (tall - fl), (z0 - 3.2) / 2, 0, 0, 0, .03); k.box(.1, .14, z0 + 3.3, 'frame', 'matte', s * (W - .06), fl - .04, (z0 - 3.3) / 2); }
@@ -251,7 +251,7 @@ const TruckModels = T => {
 
   /**
    * Builds every part of one truck. Returns Solids {body, bed, gate (empty unless a tipper), front, rear, frontAxle, rearAxle, steering} and
-   * anchors {eye, steering, dials, mirrors, lamps, heap, hinge, ram, board, tips}, in truck space.
+   * anchors {eye, steering, dials, mirrors, lamps, heap, bay (inside of the bed, for cargo.js), hinge, ram, board, tips}, in truck space.
    */
   function build(d, paint) {
     const colours = { main: paint ?? d.main, trim: paint === d.trim ? d.main : d.trim, rim: d.type === 'Cargo' ? 0xc8ccce : 0xb9a46a }, S = CABS[d.cab], a = { mirrors: [], lamps: [], halfTrack: d.phys.halfTrack || 1 };

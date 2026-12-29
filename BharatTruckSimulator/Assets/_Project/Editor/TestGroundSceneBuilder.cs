@@ -51,7 +51,9 @@ namespace BharatTruck.Editor
             var effects = new GameObject("WheelEffects").AddComponent<WheelEffects>();
             effects.Configure(spawner, offroad, OffroadBuilder.DustMaterial(), OffroadBuilder.BitMaterial(), OffroadBuilder.TrackMaterial());
 
-            BuildHud(input, keyboard, spawner, switcher, graphics, trucks, effects);
+            HaulDirector haul = HaulBuilder.Build(spawner, input, offroad, effects);
+
+            BuildHud(input, keyboard, spawner, switcher, graphics, trucks, effects, haul);
 
             ProjectPaths.EnsureFolderFor(ProjectPaths.Scene);
             EditorSceneManager.SaveScene(scene, ProjectPaths.Scene);
@@ -129,7 +131,7 @@ namespace BharatTruck.Editor
         }
 
         private static void BuildHud(VehicleInputHub input, KeyboardVehicleInput keyboard, PlayerSpawner spawner,
-            CameraSwitcher switcher, GraphicsQualityManager graphics, TruckCatalogue trucks, WheelEffects effects)
+            CameraSwitcher switcher, GraphicsQualityManager graphics, TruckCatalogue trucks, WheelEffects effects, HaulDirector haul)
         {
             roundSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
             boxSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
@@ -148,6 +150,7 @@ namespace BharatTruck.Editor
             RectTransform screen = Stretch("SafeArea", canvasObject.transform);
             screen.gameObject.AddComponent<SafeAreaFitter>();
             RectTransform garage = Stretch("Garage", screen);
+            RectTransform board = Stretch("JobBoard", screen);
             RectTransform safe = Stretch("DrivingControls", screen);
             RectTransform buttonParent = safe;
 
@@ -187,12 +190,43 @@ namespace BharatTruck.Editor
             Text info = Label("InfoText", safe, topCentre, new Vector2(0f, -130f), new Vector2(420f, 50f), "D1", 36);
             Text status = Label("StatusText", safe, topCentre, new Vector2(0f, -178f), new Vector2(520f, 44f), "ROAD", 30);
 
+            Button jobs = MakeButton("JobsButton", "JOBS", topRight, new Vector2(-160f, -270f), new Vector2(270f, 90f));
+            Button action = MakeButton("ActionButton", "LOAD CARGO", new Vector2(0.5f, 0f), new Vector2(-60f, 110f), new Vector2(420f, 120f));
+            action.image.color = new Color(0.95f, 0.5f, 0.12f, 0.92f);
+            Text hint = Label("HintText", safe, topCentre, new Vector2(0f, -225f), new Vector2(760f, 44f), "", 32);
+            hint.color = new Color(1f, 0.85f, 0.3f);
+            Text message = Label("MessageText", safe, topCentre, new Vector2(0f, -360f), new Vector2(900f, 60f), "", 38);
+
             input.Configure(wheel, throttle, brake, clutch, keyboard);
             var hud = canvasObject.AddComponent<DrivingHud>();
             hud.Configure(spawner, switcher, graphics, speed, info, direction, cameraSwitch, reset, quality);
             hud.ConfigureDrivetrain(status, transmission, shiftUp, shiftDown, differential, load, clutch.gameObject);
             hud.ConfigureGarage(BuildGarage(), openGarage, lights, tip);
             hud.ConfigureOffroad(effects, travel);
+            hud.ConfigureHaulage(haul, BuildJobBoard(), jobs, action, hint, message);
+
+            HaulPanel BuildJobBoard()
+            {
+                buttonParent = board;
+                var centre = new Vector2(0.5f, 0.5f);
+                Image card = Panel("Card", board, centre, Vector2.zero, new Vector2(1560f, 960f), boxSprite, new Color(0.03f, 0.15f, 0.2f, 0.94f));
+                Text earnings = Label("Earnings", card.transform, topCentre, new Vector2(0f, -55f), new Vector2(1480f, 60f), "", 40);
+                Text slip = Label("Slip", card.transform, topCentre, new Vector2(0f, -180f), new Vector2(1480f, 160f), "", 30);
+                var orders = new Button[HaulOrder.All.Length];
+                for (int i = 0; i < orders.Length; i++)
+                {
+                    orders[i] = MakeButton("Order" + i, "", centre, new Vector2(i % 2 == 0 ? -380f : 380f, 115f - i / 2 * 165f), new Vector2(740f, 145f));
+                    orders[i].GetComponentInChildren<Text>().fontSize = 28;
+                }
+                Button cancel = MakeButton("CancelJob", "CANCEL JOB", centre, new Vector2(-380f, -400f), new Vector2(400f, 110f));
+                cancel.image.color = new Color(0.65f, 0.1f, 0.1f, 0.9f);
+                Button close = MakeButton("CloseBoard", "DRIVE", centre, new Vector2(380f, -400f), new Vector2(400f, 110f));
+                close.image.color = new Color(0.95f, 0.5f, 0.12f);
+                var panel = board.gameObject.AddComponent<HaulPanel>();
+                panel.Configure(spawner, haul, safe.gameObject, earnings, slip, orders, cancel, close);
+                board.gameObject.SetActive(false);
+                return panel;
+            }
 
             GaragePanel BuildGarage()
             {

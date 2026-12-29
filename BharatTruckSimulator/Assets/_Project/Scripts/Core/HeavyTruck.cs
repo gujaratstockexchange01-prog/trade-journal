@@ -160,10 +160,11 @@ namespace BharatTruck.Core
         /// <summary>Wheel centre in truck space. Always between full droop and full bump, so wheels never detach.</summary>
         public Vec3 WheelCentre(WheelState w) => new Vec3(w.X, HardPointY - spec.suspensionTravel + w.Compression, w.Z);
 
-        public void SetCargo(float kg)
+        /// <summary>at: centre of mass of the cargo in truck space, or the usual place for a level load.</summary>
+        public void SetCargo(float kg, Vec3? at = null)
         {
             CargoKg = Math.Max(0f, kg);
-            mass = MassFor(CargoKg);
+            mass = MassFor(CargoKg, at);
         }
 
         public void Reset()
@@ -597,11 +598,11 @@ namespace BharatTruck.Core
             return w.Steers ? front / frontCount : (p.Mass * Gravity - front) / rearCount;
         }
 
-        private MassProperties MassFor(float cargo)
+        private MassProperties MassFor(float cargo, Vec3? at = null)
         {
             float total = spec.tareKg + cargo;
             var body = new Vec3(0f, spec.bodyComY, spec.bodyComZ);
-            var load = new Vec3(0f, spec.cargoComY, spec.cargoComZ);
+            Vec3 load = at ?? new Vec3(0f, spec.cargoComY, spec.cargoComZ);
             Vec3 com = (body * spec.tareKg + load * cargo) * (1f / total);
             return new MassProperties
             {

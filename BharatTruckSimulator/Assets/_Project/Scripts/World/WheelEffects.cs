@@ -129,6 +129,17 @@ namespace BharatTruck.World
             return system;
         }
 
+        /// <summary>Throws bits of cargo; they share the tyres' particle system and draw call.</summary>
+        public void Spill(Vector3 position, Vector3 velocity, Color colour, float size, float seconds)
+        {
+            if (Random.value > Budget + 0.3f) return;
+            bits.Emit(new ParticleSystem.EmitParams
+            {
+                position = position, velocity = velocity, startColor = colour * (0.8f + Random.value * 0.35f) + Color.black,
+                startSize = size, startLifetime = seconds
+            }, 1);
+        }
+
         private void OnDestroy() => Destroy(tracks);
 
         private void LateUpdate()

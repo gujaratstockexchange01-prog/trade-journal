@@ -251,6 +251,14 @@ namespace BharatTruck.Editor
         public static Material DustMaterial() => EffectMaterial("Effect_Dust", 64, (u, v) => Mathf.SmoothStep(1f, 0f, Distance(u, v)));
         public static Material BitMaterial() => EffectMaterial("Effect_Bits", 32, (u, v) => Mathf.SmoothStep(1f, 0f, (Distance(u, v) - 0.7f) / 0.3f));
 
+        /// <summary>Plain see-through paint for the zone lines and the light column.</summary>
+        public static Material ZoneMaterial()
+        {
+            Material material = EffectMaterial("Effect_Zone", 4, (u, v) => 1f);
+            material.SetFloat("_Cull", (float)CullMode.Off); // seen from both sides
+            return material;
+        }
+
         /// <summary>Tread pattern: one metre of track per repeat, slanted lugs, soft edges.</summary>
         public static Material TrackMaterial() => EffectMaterial("Effect_Track", 64, (u, v) =>
         {

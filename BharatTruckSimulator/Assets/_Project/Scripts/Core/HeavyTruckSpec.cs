@@ -36,6 +36,7 @@ namespace BharatTruck.Core
         };
         public float bodyComY = 1f, bodyComZ = 0.3f;
         public float cargoComY = 1.75f, cargoComZ = -1f;
+        public CargoBay bay = new CargoBay(1.22f, -1.2f, 1.18f, 2.88f, 1.1f, 1.1f, -3.9f);
 
         // Axles and suspension
         public AxleSpec[] axles = { new AxleSpec(2.1f, true, false), new AxleSpec(-2.1f, false, true) };

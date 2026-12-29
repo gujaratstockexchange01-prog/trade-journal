@@ -17,6 +17,9 @@ namespace BharatTruck.Core
         /// <summary>A boulder beside the trail, to be driven around.</summary>
         public struct Boulder { public float X, Z, Radius; }
 
+        /// <summary>A level work yard beside the trail. Forward runs along the trail, Out points away from it; both are level.</summary>
+        public struct Yard { public string Id; public Vec3 Centre, Forward, Out; }
+
         private const float StoneCell = 3f;
         private static readonly SurfaceType[] Kinds =
             { SurfaceType.Grass, SurfaceType.Dirt, SurfaceType.Broken, SurfaceType.Gravel, SurfaceType.Mud, SurfaceType.Rock, SurfaceType.Sand };
@@ -37,6 +40,7 @@ namespace BharatTruck.Core
         public Puddle[] Puddles { get; private set; }
         public Stone[] Stones { get; private set; }
         public Boulder[] Boulders { get; private set; }
+        public Yard[] Yards { get; private set; }
 
         public float CornerHeight(int column, int row) => heights[row * Resolution + column];
         public SurfaceType CellSurface(int column, int row) => kinds[row * Cells + column];
@@ -45,7 +49,7 @@ namespace BharatTruck.Core
         {
             using (var r = new BinaryReader(new MemoryStream(data), Encoding.UTF8))
             {
-                if (Encoding.ASCII.GetString(r.ReadBytes(4)) != "BTL1") throw new InvalidDataException("Not an off-road map.");
+                if (Encoding.ASCII.GetString(r.ReadBytes(4)) != "BTL2") throw new InvalidDataException("Not an off-road map.");
                 var map = new OffroadMap { Resolution = r.ReadInt32(), Size = r.ReadSingle(), MaxHeight = r.ReadSingle() };
                 map.heights = new float[map.Resolution * map.Resolution];
                 for (int i = 0; i < map.heights.Length; i++) map.heights[i] = r.ReadUInt16() / 65535f * map.MaxHeight;
@@ -76,6 +80,14 @@ namespace BharatTruck.Core
                 map.Boulders = new Boulder[r.ReadInt32()];
                 for (int i = 0; i < map.Boulders.Length; i++)
                     map.Boulders[i] = new Boulder { X = r.ReadSingle(), Z = r.ReadSingle(), Radius = r.ReadSingle() };
+                map.Yards = new Yard[r.ReadInt32()];
+                for (int i = 0; i < map.Yards.Length; i++)
+                    map.Yards[i] = new Yard
+                    {
+                        Id = Encoding.UTF8.GetString(r.ReadBytes(r.ReadByte())),
+                        Centre = new Vec3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()),
+                        Forward = new Vec3(r.ReadSingle(), 0f, r.ReadSingle()), Out = new Vec3(r.ReadSingle(), 0f, r.ReadSingle())
+                    };
                 map.IndexStones();
                 return map;
             }
@@ -147,6 +159,8 @@ namespace BharatTruck.Core
             away = (float)Math.Sqrt(least);
             return best / 2 * TrailSpacing;
         }
+
+        public Yard YardOf(string id) => Array.Find(Yards, y => y.Id == id);
 
         public Section SectionAt(float distance)
         {

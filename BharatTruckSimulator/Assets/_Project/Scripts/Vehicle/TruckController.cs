@@ -14,8 +14,7 @@ namespace BharatTruck.Vehicle
         [SerializeField] private TruckConfig config;
         [Tooltip("Left then right for each axle, front to rear.")]
         [SerializeField] private Transform[] wheelVisuals = System.Array.Empty<Transform>();
-        [Tooltip("Pivot at the cargo floor; its height follows the load.")]
-        [SerializeField] private Transform cargoVisual;
+        [SerializeField] private CargoPile cargoVisual;
 
         /// <summary>Built-in "Ignore Raycast" layer, so the truck never finds itself as ground.</summary>
         public const int TruckLayer = 2;
@@ -27,7 +26,9 @@ namespace BharatTruck.Vehicle
         private GroundHit[] ground;
         private SurfaceType[] wheelSurfaces;
         private TruckControls controls;
-        private int loadIndex;
+        private int loadIndex, labelledKg = -1;
+        private string loadText = string.Empty;
+        private Vector3 lastVelocity;
 
         /// <summary>Signed speed along the truck's nose, m/s.</summary>
         public float ForwardSpeed { get; private set; }
@@ -42,7 +43,22 @@ namespace BharatTruck.Vehicle
         public bool IsAutomatic => truck?.Automatic ?? true;
         public bool AbsActive => truck?.AbsActive ?? false;
         public DifferentialMode Differential => truck?.Differential ?? DifferentialMode.LimitedSlip;
-        public string LoadLabel => config.physics.loads[loadIndex].label;
+        public CargoLoad Cargo { get; private set; }
+        public HeavyTruckSpec Spec => config.physics;
+        /// <summary>Set while the tipping body is up: the engine then only pulls at walking pace.</summary>
+        public bool BodyRaised { get; set; }
+        /// <summary>Cargo fell off (Kg) or broke on the truck (Broken) while driving; the number is the side it went to, -1 or 1.</summary>
+        public event System.Action<CargoAmount, float> CargoDamaged;
+        public string LoadLabel
+        {
+            get
+            {
+                int kg = Mathf.RoundToInt(Cargo.Kg / 100f) * 100;
+                if (kg == labelledKg) return loadText;
+                labelledKg = kg;
+                return loadText = kg == 0 ? "EMPTY" : $"{Cargo.Material.Name} {(kg / 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)}T";
+            }
+        }
         public float MassKg => body != null ? body.mass : 0f;
         public SurfaceType Surface { get; private set; }
         /// <summary>Wheel states, left then right for each axle; null before the truck is set up.</summary>
@@ -76,7 +92,7 @@ namespace BharatTruck.Vehicle
         }
 
         /// <summary>Used by the prefab builder.</summary>
-        public void Configure(TruckConfig truckConfig, Transform[] visuals, Transform cargo)
+        public void Configure(TruckConfig truckConfig, Transform[] visuals, CargoPile cargo)
         {
             config = truckConfig;
             wheelVisuals = visuals;
@@ -133,20 +149,38 @@ namespace BharatTruck.Vehicle
             return true;
         }
 
+        /// <summary>One of the preset loads, as sand.</summary>
         public void SetLoad(int index)
         {
             loadIndex = Mathf.Clamp(index, 0, config.physics.loads.Length - 1);
-            float cargo = config.physics.loads[loadIndex].cargoKg;
-            truck.SetCargo(cargo);
+            CargoLoad load = EmptyLoad(CargoKind.Sand);
+            load.Add(config.physics.loads[loadIndex].cargoKg);
+            Carry(load);
+        }
+
+        public CargoLoad EmptyLoad(CargoKind kind) => new CargoLoad(kind, config.physics.ratedCargoKg, config.physics.bay);
+
+        public void Carry(CargoLoad load)
+        {
+            Cargo = load;
+            labelledKg = -1;
+            CargoChanged();
+        }
+
+        /// <summary>Call after cargo was added, taken off or moved: updates the weight, balance and what is seen in the body.</summary>
+        public void CargoChanged()
+        {
+            truck.SetCargo(Cargo.Kg, Cargo.CentreOfMass);
             MassProperties mass = truck.Mass;
             body.mass = mass.Mass;
             body.centerOfMass = ToUnity(mass.CentreOfMass);
             body.inertiaTensorRotation = Quaternion.identity;
             body.inertiaTensor = ToUnity(mass.Inertia);
-            if (cargoVisual == null) return;
-            cargoVisual.gameObject.SetActive(cargo > 0f);
-            cargoVisual.localScale = new Vector3(1f, Mathf.Max(0.05f, cargo / config.physics.ratedCargoKg), 1f);
+            if (cargoVisual != null) cargoVisual.Show(Cargo);
         }
+
+        /// <summary>World position of a point in truck space, from the physics pose.</summary>
+        public Vector3 PointAt(Vec3 local) => body.position + body.rotation * ToUnity(local);
 
         /// <summary>Stops the truck and places it at a pose with first gear selected.</summary>
         public void Teleport(Vector3 position, Quaternion rotation)
@@ -160,6 +194,8 @@ namespace BharatTruck.Vehicle
             ForwardSpeed = 0f;
             SetInputs(0f, 0f, 0f);
             truck?.Reset();
+            lastVelocity = Vector3.zero;
+            Cargo?.Calm();
         }
 
         private void FixedUpdate()
@@ -178,7 +214,10 @@ namespace BharatTruck.Vehicle
                 Velocity = ToCore(body.linearVelocity),
                 AngularVelocity = ToCore(body.angularVelocity)
             };
-            truck.Step(state, ground, controls, Time.fixedDeltaTime);
+            ShakeCargo(state);
+            TruckControls input = controls;
+            if (BodyRaised) input.Throttle = Mathf.Min(input.Throttle, Mathf.Clamp(1.6f - Mathf.Abs(ForwardSpeed), 0f, 0.6f));
+            truck.Step(state, ground, input, Time.fixedDeltaTime);
             ForwardSpeed = truck.Speed;
 
             foreach (WheelState wheel in truck.Wheels)
@@ -186,6 +225,27 @@ namespace BharatTruck.Vehicle
 
             Vector3 velocity = body.linearVelocity;
             body.AddForce(-0.6f * config.physics.dragArea * velocity.magnitude * velocity);
+        }
+
+        /// <summary>The cargo feels what the last physics step did to the truck.</summary>
+        private void ShakeCargo(in BodyState state)
+        {
+            Vector3 change = (body.linearVelocity - lastVelocity) / Time.fixedDeltaTime;
+            lastVelocity = body.linearVelocity;
+            float held = Cargo.Kg, balance = Cargo.OffsetX;
+            CargoAmount hurt = Cargo.Ride(Time.fixedDeltaTime, ToCore(change), state.Right, state.Up, ForwardSpeed);
+            if (held != Cargo.Kg || balance != Cargo.OffsetX) CargoChanged();
+            if (hurt.Kg > 0f || hurt.Broken > 0f)
+                CargoDamaged?.Invoke(hurt, Vector3.Dot(change, body.rotation * Vector3.right) > 0f ? -1f : 1f);
+        }
+
+        private void OnCollisionEnter(Collision collision)
+        {
+            // How much the collision changed the truck's own speed, so a cone costs nothing and a wall does.
+            CargoAmount hurt = Cargo.Hit(collision.impulse.magnitude / body.mass);
+            if (hurt.Kg <= 0f && hurt.Broken <= 0f) return;
+            CargoChanged();
+            CargoDamaged?.Invoke(hurt, Random.value < 0.5f ? -1f : 1f);
         }
 
         private void ProbeGround(Vector3 position, Quaternion rotation, Vector3 up)

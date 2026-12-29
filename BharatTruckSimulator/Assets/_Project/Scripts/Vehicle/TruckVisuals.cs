@@ -28,7 +28,7 @@ namespace BharatTruck.Vehicle
             public Vector2 ramBottom, ramTop;
         }
 
-        private const float TipDegrees = 47f, TipSeconds = 4f, DialSweep = 270f;
+        private const float DialSweep = 270f;
         private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
         private static readonly int BaseMapScale = Shader.PropertyToID("_BaseMap_ST");
         private static readonly int Emission = Shader.PropertyToID("_EmissionColor");
@@ -40,12 +40,19 @@ namespace BharatTruck.Vehicle
         private Texture2D palette;
         private Material head, tail, signal, reverse;
         private RenderTexture[] mirrorImages = Array.Empty<RenderTexture>();
-        private bool tipRaised, mirrorsOn;
+        private bool mirrorsOn;
+        private readonly TipBody tipBody = new TipBody();
+        private float posedTip = -1f;
 
         public bool LightsOn { get; private set; }
         public bool CanTip => rig.bed != null;
         /// <summary>0 = body down, 1 = fully raised.</summary>
-        public float Tip { get; private set; }
+        public float Tip => tipBody.Share;
+        public bool TipRaising => tipBody.Raising;
+        /// <summary>Cargo ran out over the tail.</summary>
+        public event Action<CargoAmount> Poured;
+        /// <summary>The body has come down again.</summary>
+        public event Action TipFinished;
 
         /// <summary>Used by the prefab builder.</summary>
         public void Configure(Rig parts) => rig = parts;
@@ -131,8 +138,8 @@ namespace BharatTruck.Vehicle
         /// <summary>Raises or lowers the tipping body. Refused while moving or without a tipping body.</summary>
         public bool TryToggleTip()
         {
-            if (!CanTip || (!tipRaised && truck.SpeedKmh > 2f)) return false;
-            tipRaised = !tipRaised;
+            if (!CanTip || (!tipBody.Raising && truck.SpeedKmh > 2f)) return false;
+            tipBody.Toggle();
             return true;
         }
 
@@ -158,18 +165,26 @@ namespace BharatTruck.Vehicle
                 for (int i = 0; i < rig.mirrorCameras.Length; i++) // one mirror per frame, in turn
                     rig.mirrorCameras[i].enabled = Time.frameCount % rig.mirrorCameras.Length == i;
 
-            float target = tipRaised ? 1f : 0f;
-            if (Mathf.Approximately(Tip, target)) return;
-            float before = Tip;
-            Tip = Mathf.MoveTowards(Tip, target, Time.deltaTime / TipSeconds);
-            if (before < 0.8f && Tip >= 0.8f) truck.SetLoad(0); // the cargo slides out
-            PoseTip();
+            if (posedTip != Tip) PoseTip();
+        }
+
+        /// <summary>The cargo runs out in physics time, so the truck feels it leave.</summary>
+        private void FixedUpdate()
+        {
+            if (Tip <= 0f && !tipBody.Raising) return;
+            float kg = truck.Cargo.Kg;
+            CargoAmount left = tipBody.Step(Time.fixedDeltaTime, truck.Cargo, Mathf.Asin(Mathf.Clamp(transform.forward.y, -1f, 1f)));
+            truck.BodyRaised = Tip > 0f;
+            if (kg > 0f) truck.CargoChanged();
+            if (left.Kg > 0f) Poured?.Invoke(left);
+            if (Tip <= 0f) TipFinished?.Invoke();
         }
 
         private void PoseTip()
         {
             if (!CanTip) return;
-            float angle = Mathf.SmoothStep(0f, TipDegrees, Tip);
+            posedTip = Tip;
+            float angle = tipBody.Angle * Mathf.Rad2Deg;
             rig.bed.localRotation = Quaternion.Euler(-angle, 0f, 0f);
             if (rig.gate != null) rig.gate.localRotation = Quaternion.Euler(angle + Mathf.Min(angle, 20f), 0f, 0f);
             var bottom = new Vector3(0f, rig.ramBottom.x, rig.ramBottom.y);

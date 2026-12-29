@@ -39,6 +39,26 @@ namespace BharatTruck.World
             return PoseAt(Mathf.Clamp(Map.NearestTrail(p.x, p.z, out _), 14f, Map.TrailLength - 14f));
         }
 
+        /// <summary>On the trail, 40 m before a work yard, facing it.</summary>
+        public Pose YardApproach(string yard, out int section)
+        {
+            float distance = Mathf.Max(14f, TrailDistance(ToWorld(Map.YardOf(yard).Centre)) - 40f);
+            string id = Map.SectionAt(distance).Id;
+            section = System.Array.FindIndex(Map.Sections, s => s.Id == id);
+            return PoseAt(distance);
+        }
+
+        /// <summary>How far along the trail the closest point of it lies.</summary>
+        public float TrailDistance(Vector3 world) => Map.NearestTrail(world.x - transform.position.x, world.z - transform.position.z, out _);
+
+        public Vector3 ToWorld(Vec3 map) => transform.position + new Vector3(map.X, map.Y, map.Z);
+
+        public Vec3 ToMap(Vector3 world)
+        {
+            Vector3 p = world - transform.position;
+            return new Vec3(p.x, p.y, p.z);
+        }
+
         private Pose PoseAt(float distance)
         {
             Vec3 at = Map.ParkingPose(distance, out Vec3 forward);

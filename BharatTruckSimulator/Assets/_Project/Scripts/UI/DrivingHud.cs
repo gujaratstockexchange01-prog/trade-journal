@@ -31,8 +31,14 @@ namespace BharatTruck.UI
         [SerializeField] private GaragePanel garage;
         [SerializeField] private WheelEffects effects;
         [SerializeField] private Button travelButton;
+        [SerializeField] private HaulDirector haul;
+        [SerializeField] private HaulPanel haulPanel;
+        [SerializeField] private Button jobsButton, actionButton;
+        [SerializeField] private Text hintText, messageText;
 
-        private Text directionLabel, cameraLabel, qualityLabel, transmissionLabel, differentialLabel, loadLabel, lightsLabel, tipLabel, travelLabel;
+        private Text directionLabel, cameraLabel, qualityLabel, transmissionLabel, differentialLabel, loadLabel, lightsLabel, tipLabel, travelLabel, actionLabel, jobsLabel;
+        private HaulJob slipShown;
+        private float openBoardAt = float.MaxValue;
         private int shownSpeed = -1, shownRpm = -1;
         private string shownGear;
 
@@ -76,6 +82,16 @@ namespace BharatTruck.UI
             travelButton = travel;
         }
 
+        public void ConfigureHaulage(HaulDirector director, HaulPanel panel, Button jobs, Button action, Text hint, Text message)
+        {
+            haul = director;
+            haulPanel = panel;
+            jobsButton = jobs;
+            actionButton = action;
+            hintText = hint;
+            messageText = message;
+        }
+
         private void Awake()
         {
             directionLabel = directionButton.GetComponentInChildren<Text>();
@@ -87,6 +103,8 @@ namespace BharatTruck.UI
             lightsLabel = lightsButton.GetComponentInChildren<Text>();
             tipLabel = tipButton.GetComponentInChildren<Text>();
             travelLabel = travelButton.GetComponentInChildren<Text>();
+            actionLabel = actionButton.GetComponentInChildren<Text>();
+            jobsLabel = jobsButton.GetComponentInChildren<Text>();
 
             directionButton.onClick.AddListener(spawner.ToggleDirection);
             cameraButton.onClick.AddListener(cameraSwitcher.SwitchNext);
@@ -101,6 +119,8 @@ namespace BharatTruck.UI
             lightsButton.onClick.AddListener(spawner.ToggleLights);
             tipButton.onClick.AddListener(spawner.ToggleTip);
             travelButton.onClick.AddListener(spawner.Travel);
+            jobsButton.onClick.AddListener(haulPanel.Open);
+            actionButton.onClick.AddListener(haul.Act);
         }
 
         private void Update()
@@ -128,6 +148,7 @@ namespace BharatTruck.UI
 
             TruckController truck = spawner.Truck;
             if (truck == null) return;
+            ShowHaulage();
             directionLabel.text = truck.Direction == DriveDirection.Reverse ? "REVERSE" : "DRIVE";
             transmissionLabel.text = truck.IsAutomatic ? "AUTO" : "MANUAL";
             differentialLabel.text = truck.Differential switch
@@ -139,7 +160,8 @@ namespace BharatTruck.UI
             loadLabel.text = truck.LoadLabel;
             lightsLabel.text = spawner.Visuals.LightsOn ? "LIGHTS ON" : "LIGHTS OFF";
             tipLabel.text = spawner.Visuals.Tip > 0f ? "LOWER BODY" : "TIP BODY";
-            SetVisible(tipButton.gameObject, spawner.Visuals.CanTip);
+            SetVisible(tipButton.gameObject, spawner.Visuals.CanTip && haul.Job == null);
+            SetVisible(loadButton.gameObject, haul.Job == null);
             SetVisible(clutchPedal, !truck.IsAutomatic);
             SetVisible(shiftUpButton.gameObject, !truck.IsAutomatic);
             SetVisible(shiftDownButton.gameObject, !truck.IsAutomatic);
@@ -163,6 +185,25 @@ namespace BharatTruck.UI
                 shownGear = gear;
                 infoText.text = gear + "   " + rpm + " rpm";
             }
+        }
+
+        private void ShowHaulage()
+        {
+            jobsLabel.text = haul.Job != null ? "JOB" : "JOBS";
+            hintText.text = haul.Hint;
+            messageText.text = haul.Message;
+            SetVisible(actionButton.gameObject, haul.ActionLabel != null);
+            if (haul.ActionLabel != null) actionLabel.text = haul.ActionLabel;
+
+            // The board opens by itself with the slip, a moment after a delivery.
+            if (haul.LastJob != slipShown)
+            {
+                slipShown = haul.LastJob;
+                openBoardAt = Time.time + 3f;
+            }
+            if (Time.time < openBoardAt) return;
+            openBoardAt = float.MaxValue;
+            if (haul.Job == null && !spawner.ControlsLocked) haulPanel.Open();
         }
 
         private static void SetVisible(GameObject item, bool visible)

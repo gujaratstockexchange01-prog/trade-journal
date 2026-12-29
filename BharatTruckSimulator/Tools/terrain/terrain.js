@@ -93,12 +93,12 @@ const bench = e => { const f = clamp((e - 34) / 24, 0, 1) * 3, i = Math.floor(f)
 function height(x, z) {
   const c = cellAt(x, z), n = roadNear(x, z, c), t = trailNear(x, z, c); let y = lerp(n.y, regional(x, z), smooth(12, 45, n.d)), d = Math.min(n.d, t.d);
   y = lerp(y, t.y, (1 - smooth(9, 52, t.d)) * smooth(7, 18, n.d));
-  for (const s of SITE_LIST) d = Math.min(d, Math.hypot(x - s.x, z - s.z) - 14);
+  for (const s of SITE_LIST) d = Math.min(d, Math.hypot(x - s.x, z - s.z) - 20);
   const g = testGap(x, z); if (g < 60) y = lerp(TEST.y, y, smooth(4, 60, g)); d = Math.min(d, g);
   const hill = 9 + 8 * Math.sin(x * .017 + 1) * Math.cos(z * .021) + 5 * Math.sin((x - z) * .031) + smooth(380, 520, Math.hypot(x, z)) * 55;
   y += Math.max(0, hill) * smooth(12, 100, d);
   const e = Math.hypot(x - PIT.x, z - PIT.z); if (e < 74) y = lerp(lerp(PIT.floor + PIT.depth * bench(e), y, smooth(58, 74, e)), t.y, (1 - smooth(6.5, 13, t.d)) * smooth(7, 18, n.d));
-  for (const s of SITE_LIST) { const q = Math.hypot(x - s.x, z - s.z); if (q < 24) y = lerp(s.y, y, s.trail ? Math.max(smooth(9, 24, q), 1 - smooth(6, 10, t.d)) : smooth(9, 24, q)); }
+  for (const s of SITE_LIST) { const q = Math.hypot(x - s.x, z - s.z); if (q < 40) { const w = t.d < n.d ? t : n; y = lerp(s.y, y, Math.max(smooth(17, 40, q), 1 - smooth(6, 11 + 7 * Math.abs(s.y - w.y), w.d))); } } // a level yard with a gentle way in, without moving the road or trail beside it
   return y;
 }
 const PAD = 20, padSurface = { sand: 'sand', pit: 'sand', gravel: 'gravel', rock: 'gravel', hill: 'gravel' };
@@ -124,7 +124,7 @@ function detail(x, z, t, n) {
 }
 // Which coarse cells are split
 const dense = new Uint8Array(CN * CN), fine = new Array(CN * CN), SURF = ['dirt', 'broken', 'gravel', 'mud', 'rock', 'sand'];
-for (let i = 0; i < CN * CN; i++) { const x = ORG + (i % CN + .5) * C, z = ORG + (Math.floor(i / CN) + .5) * C; if (farTrail[i] < 15.5 || Math.hypot(x - PIT.x, z - PIT.z) < 66 || SITE_LIST.some(s => Math.hypot(x - s.x, z - s.z) < 28)) if (testGap(x, z) > 8) dense[i] = 1; }
+for (let i = 0; i < CN * CN; i++) { const x = ORG + (i % CN + .5) * C, z = ORG + (Math.floor(i / CN) + .5) * C; if (farTrail[i] < 15.5 || Math.hypot(x - PIT.x, z - PIT.z) < 66 || SITE_LIST.some(s => Math.hypot(x - s.x, z - s.z) < 32)) if (testGap(x, z) > 8) dense[i] = 1; }
 const coarse = new Float32Array((CN + 1) ** 2);
 for (let k = 0, i = 0; k <= CN; k++) for (let j = 0; j <= CN; j++) coarse[i++] = height(ORG + j * C, ORG + k * C) - DROP;
 const isDense = (j, k) => j >= 0 && k >= 0 && j < CN && k < CN && dense[k * CN + j];

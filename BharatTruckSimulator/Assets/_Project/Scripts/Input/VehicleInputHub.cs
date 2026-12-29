@@ -30,6 +30,7 @@ namespace BharatTruck.Input
         public event Action LoadPressed;
         public event Action LightsPressed;
         public event Action TipPressed;
+        public event Action ActionPressed;
 
         public void Configure(TouchSteeringWheel wheel, TouchPedal throttle, TouchPedal brake, TouchPedal clutch, KeyboardVehicleInput keys)
         {
@@ -65,6 +66,7 @@ namespace BharatTruck.Input
                 if (keyboard.LoadDown) LoadPressed?.Invoke();
                 if (keyboard.LightsDown) LightsPressed?.Invoke();
                 if (keyboard.TipDown) TipPressed?.Invoke();
+                if (keyboard.ActionDown) ActionPressed?.Invoke();
             }
 
             Steer = Mathf.Clamp(steer, -1f, 1f);

@@ -47,6 +47,8 @@ namespace BharatTruck.Core
 
                 file.Anchors = new Dictionary<string, float[]>();
                 for (int i = r.ReadInt32(); i > 0; i--) { string name = r.ReadString(); file.Anchors[name] = ReadFloats(r); }
+                float[] bay = file.Anchors["bay"];
+                file.Spec.bay = new CargoBay(bay[0], bay[1], bay[2], bay[3], bay[4], bay[5], bay[6]);
 
                 file.Pieces = new Piece[r.ReadInt32()];
                 for (int i = 0; i < file.Pieces.Length; i++) file.Pieces[i] = ReadPiece(r);

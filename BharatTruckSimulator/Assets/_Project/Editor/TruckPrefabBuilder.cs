@@ -115,7 +115,7 @@ namespace BharatTruck.Editor
                     mainColour = file.ColourIndex("main"), trimColour = file.ColourIndex("trim")
                 };
                 AddPart("body", Child("Body", root, Vector3.zero), Vector3.zero);
-                Transform bed = BuildBed(rig, out Transform heap);
+                Transform bed = BuildBed(rig, out CargoPile pile);
                 Transform[] wheels = BuildWheels(rig);
                 BuildCabin(rig);
                 BuildColliders(bed);
@@ -130,11 +130,11 @@ namespace BharatTruck.Editor
                 rig.signal = MaterialFor("signal");
                 rig.reverse = MaterialFor("reverse");
                 visuals.Configure(rig);
-                controller.Configure(config, wheels, heap);
+                controller.Configure(config, wheels, pile);
             }
 
             /// <returns>The bed's own transform when it tips, otherwise the truck root.</returns>
-            private Transform BuildBed(TruckVisuals.Rig rig, out Transform heap)
+            private Transform BuildBed(TruckVisuals.Rig rig, out CargoPile pile)
             {
                 bool tips = file.Anchors.TryGetValue("hinge", out float[] hinge);
                 Vector3 pivot = tips ? new Vector3(0f, hinge[0], hinge[1]) : Vector3.zero;
@@ -155,9 +155,9 @@ namespace BharatTruck.Editor
                     rig.ram = Primitive(PrimitiveType.Cylinder, "Ram", root, ProjectPaths.LitMaterial("Truck_Ram", new Color(0.7f, 0.72f, 0.73f), 0.7f));
                     rig.ram.localScale = new Vector3(0.17f, 1f, 0.17f);
                 }
-                float[] h = file.Anchors["heap"];
-                heap = Child("CargoHeap", bed, new Vector3(0f, h[0], h[1]) - pivot);
-                AddMesh(heap.gameObject, HeapMesh(h[2], h[3], h[4]), ProjectPaths.LitMaterial("Truck_Load", new Color(0.76f, 0.6f, 0.34f), 0.05f));
+                CargoBay bay = spec.bay;
+                pile = Child("Cargo", bed, new Vector3(0f, bay.floorY, bay.centreZ) - pivot).gameObject.AddComponent<CargoPile>();
+                pile.Configure(bay, HeapMesh(), ProjectPaths.LitMaterial("Truck_Load", Color.white, 0.05f));
                 return bed;
             }
 
@@ -300,7 +300,8 @@ namespace BharatTruck.Editor
                 painted.Add(AddMesh(target.gameObject, made.Key, made.Value));
             }
 
-            private Mesh HeapMesh(float halfWidth, float halfLength, float height)
+            /// <summary>A heap one metre high that fills a floor from -1 to 1 in both directions.</summary>
+            private Mesh HeapMesh()
             {
                 const int across = 12, along = 22;
                 var vertices = new List<Vector3>();
@@ -309,8 +310,8 @@ namespace BharatTruck.Editor
                 for (int i = 0; i <= across; i++)
                 {
                     float x = i * 2f / across - 1f, z = j * 2f / along - 1f;
-                    float lump = 0.62f + 0.2f * Mathf.Cos(z * 5f) + 0.18f * Mathf.PerlinNoise(i * 0.7f, j * 0.7f);
-                    vertices.Add(new Vector3(x * halfWidth, (1f - x * x * x * x) * (1f - z * z * z * z) * lump * height, z * halfLength));
+                    float lump = 0.94f + 0.12f * Mathf.PerlinNoise(i * 0.7f, j * 0.7f);
+                    vertices.Add(new Vector3(x, (1f - Mathf.Pow(x, 6f)) * (1f - Mathf.Pow(z, 6f)) * (0.86f + 0.1f * Mathf.Cos(z * 5f + x)) * lump, z));
                     if (i == across || j == along) continue;
                     int a = j * (across + 1) + i, b = a + across + 1;
                     triangles.AddRange(new[] { a, b, a + 1, a + 1, b, b + 1 });
