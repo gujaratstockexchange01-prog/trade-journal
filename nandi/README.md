@@ -35,6 +35,10 @@ Signup ka invite code **nandi > Environment > INVITE_CODE** me milega.
 - Photo aur voice bhi database me hain. Zyada users par inhe object storage (S3 jaisa) me le jaana hoga.
 - Ek hi server process chalayein. Live connections memory me hain, zyada process ke liye Redis chahiye.
 
+**Doosre app ka database share karna:** `server/setup_shared.py` ek baar chalane se usi database me `nandi` schema aur
+`nandi_app` login banta hai, jise doosre app ki tables nahi dikhti. Tarika us file ke upar likha hai. Database band hua
+to dono apps band honge.
+
 ## Tests
 
 ```sh
