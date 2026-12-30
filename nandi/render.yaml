@@ -1,0 +1,26 @@
+# Render: New > Blueprint > ye repo > Blueprint Path me "nandi/render.yaml".
+# Free database seemit samay ke baad delete hota hai. Asli users se pehle paid plan lein.
+databases:
+  - name: nandi-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"
+    ipAllowList: []          # internet se band, sirf app se
+services:
+  - type: web
+    name: nandi
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: nandi
+    buildCommand: pip install -r requirements.txt
+    # Ek hi process: live connections memory me hain
+    startCommand: uvicorn server.main:app --host 0.0.0.0 --port $PORT --no-access-log --proxy-headers --forwarded-allow-ips '*' --ws-max-size 65536
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.5"
+      - key: DATABASE_URL
+        fromDatabase: {name: nandi-db, property: connectionString}
+      - key: INVITE_CODE
+        generateValue: true
