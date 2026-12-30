@@ -103,6 +103,7 @@ async function auth(signup = location.pathname.startsWith('/u/')) {
 // ---------- chat list ----------
 function shell() {
   ui.net = h('div', { class: 'net', role: 'status', hidden: true }, 'Connect ho raha hai…');
+  ui.ask = h('div', { class: 'ask', hidden: true }, h('button', { class: 'cut', onclick: () => pushOn() }, 'Notification chalu karein'), ib('close', 'Abhi nahi', () => { S.noAsk = true; drawAsk(); }));
   ui.list = h('div', { class: 'list' });
   let t;
   const find = h('input', {
@@ -116,9 +117,9 @@ function shell() {
   ui.main = h('section', { class: 'main' });
   ui.shell = h('div', { class: 'shell' }, h('aside', { class: 'side' },
     h('div', { class: 'bar' }, h('img', { class: 'mark', src: '/logo.svg', alt: '' }), h('h1', {}, 'Nandi'), ib('user', 'Profile aur settings', profile)),
-    ui.net, h('div', { class: 'find' }, find), ui.list, h('button', { class: 'fab', title: 'Nayi chat', 'aria-label': 'Nayi chat', onclick: () => newChat() }, icon('chat'))), ui.main);
+    ui.net, ui.ask, h('div', { class: 'find' }, find), ui.list, h('button', { class: 'fab', title: 'Nayi chat', 'aria-label': 'Nayi chat', onclick: () => newChat() }, icon('chat'))), ui.main);
   $('#app').replaceChildren(ui.shell);
-  drawList(); blank();
+  drawList(); blank(); drawAsk();
 }
 function blank() { ui.main.replaceChildren(h('div', { class: 'blank' }, h('img', { src: '/logo.svg', alt: '' }), h('h2', {}, 'Kisse baat karni hai?'), h('p', {}, 'Left side se chat chunein, ya nayi chat shuru karein.'))); }
 
@@ -434,13 +435,14 @@ function stopRec(keep) { if (rec?.r.state === 'recording') { rec.keep = keep; re
 
 // ---------- live ----------
 let backoff = 1000, alive;
+const seen = () => { if (S.ws?.readyState === 1) S.ws.send(document.hidden ? 'hidden' : 'visible'); };
 const ws = o => { if (S.ws?.readyState === 1) S.ws.send(JSON.stringify(o)); };
 function connect() {
   if (!S.me || S.ws && S.ws.readyState < 2) return;
   const w = S.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   let heard = Date.now();
   w.onopen = async () => {
-    backoff = 1000; clearInterval(alive);
+    backoff = 1000; clearInterval(alive); seen();
     alive = setInterval(() => { if (Date.now() - heard > 60000) w.close(); else w.send('ping'); }, 25000);
     try { await sync(); online(true); } catch { w.close(); }
     drain();
@@ -521,12 +523,39 @@ function markRead() {
   const me = c.members.find(m => m.id === S.me.id); if (!me || me.read_id >= c.last.id && !c.unread) return;
   if (S.ws?.readyState !== 1) return;
   ws({ t: 'read', chat: c.id, id: c.last.id }); me.read_id = c.last.id; c.unread = 0; drawList();
+  navigator.serviceWorker?.getRegistration().then(r => r?.getNotifications?.({ tag: 'c' + c.id })).then(l => l?.forEach(n => n.close())).catch(() => {});
 }
 async function notify(m, c) {
-  if (window.Notification?.permission !== 'granted' || !document.hidden) return;
+  if (S.push || window.Notification?.permission !== 'granted' || !document.hidden) return;
   const r = await navigator.serviceWorker?.getRegistration(), f = face(c);
   r?.showNotification(f.name, { body: (c.kind === 'group' ? m.sender_name + ': ' : '') + gist(m), icon: '/icon-192.png', tag: 'c' + c.id, renotify: true, data: c.id });
 }
+
+// ---------- app band hone par notification ----------
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+const canPush = 'PushManager' in window && 'Notification' in window;
+const askable = () => ios && !installed && !canPush || canPush && Notification.permission === 'default';
+async function subscribe() {
+  const reg = await navigator.serviceWorker.ready, { key } = await api('GET', '/push');
+  const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0));
+  let s = await reg.pushManager.getSubscription();
+  const old = s?.options.applicationServerKey;
+  if (old && String(new Uint8Array(old)) !== String(raw)) { await s.unsubscribe(); s = null; }
+  s ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+  const { endpoint, keys } = s.toJSON();
+  await api('PUT', '/push', { endpoint, p256dh: keys.p256dh.replace(/=+$/, ''), auth: keys.auth.replace(/=+$/, '') });
+  S.push = true;
+}
+async function pushOn() {
+  if (ios && !installed && !canPush) return sheet('iPhone par notification', h('p', {}, 'Pehle Nandi ko Home Screen par lagayein: Safari me Share dabayein, phir Add to Home Screen. Uske baad Nandi ko us icon se kholein aur notification chalu karein.'), h('p', { class: 'hint' }, 'iOS 16.4 ya usse naya chahiye.'));
+  if (!canPush) return toast('Is browser me notification nahi chalte');
+  const p = await Notification.requestPermission(); drawAsk();
+  if (p !== 'granted') return toast('Permission nahi mili. Phone ya browser ki settings me Nandi ke notification allow karein.');
+  try { await subscribe(); toast('Notification chalu. Ab app band hone par bhi aayenge.'); }
+  catch (e) { toast(e.status || e.net ? e.message : 'Notification chalu nahi hue. Chrome ya Safari me try karein.'); }
+}
+function drawAsk() { ui.ask.hidden = !askable() || S.noAsk; }
 
 // ---------- nayi chat, group, profile ----------
 async function startWith(username) { const c = await api('POST', '/chats/direct', { username }); S.chats.set(c.id, c); go(c.id); }
@@ -564,7 +593,7 @@ function profile() {
     field('Naam', 'pname', { value: S.me.name, required: true, maxLength: 50 }), field('About', 'about', { value: S.me.about, maxLength: 140 }), h('button', { class: 'btn' }, 'Save karein'));
   const d = sheet('Profile', top, form, h('div', { style: { height: '10px' } }), ...photoBtn('Photo badlein', async avatar => { S.me = await api('PATCH', '/me', { avatar }); draw(); }),
     act('fwd', 'Mera link bhejein', () => share()),
-    window.Notification && Notification.permission === 'default' && act('info', 'Notification chalu karein', async e => { const b = e.currentTarget, p = await Notification.requestPermission(); toast(p === 'granted' ? 'Notification chalu. App khula rehne par aayenge.' : 'Permission nahi mili'); b.remove(); }),
+    !S.push && act('info', 'Notification chalu karein', () => { d.close(); pushOn(); }),
     act('back', 'Logout', tryDo(async () => { await api('POST', '/logout'); S.me = null; location.href = '/'; })),
     act('trash', 'Account delete karein', () => { d.close(); deleteMe(); }, 'danger'));
 }
@@ -602,9 +631,10 @@ async function boot() {
   await tryDo(sync)();
   if (to && to.toLowerCase() !== S.me.username) await tryDo(startWith)(to);
   await route(); connect();
+  if (canPush && Notification.permission === 'granted') subscribe().catch(() => {});
 }
 addEventListener('hashchange', () => { if (S.me) route(); });
-document.addEventListener('visibilitychange', () => { if (S.me && !document.hidden) { connect(); markRead(); } });
+document.addEventListener('visibilitychange', () => { seen(); if (S.me && !document.hidden) { connect(); markRead(); } });
 addEventListener('online', () => { connect(); drain(); });
 navigator.serviceWorker?.register('/sw.js').catch(() => {});
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open) go(e.data.open); });

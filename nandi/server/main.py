@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
-from . import db
+from . import db, push
 from .hub import Conn, hub
 
 WEB = Path(__file__).parent.parent / "web"
@@ -37,6 +37,7 @@ AUDIO = {"audio/mp4", "audio/webm", "audio/ogg", "audio/mpeg"}
 async def lifespan(_):
     hub.loop = asyncio.get_running_loop()
     await run_in_threadpool(db.open_pool)
+    await run_in_threadpool(push.load_keys)
     yield
     db.pool.close()
 
@@ -183,6 +184,12 @@ class Send(BaseModel):
     forward_of: int | None = None
 
 
+class Sub(BaseModel):
+    endpoint: Annotated[str, StringConstraints(max_length=1000), AfterValidator(clean)]
+    p256dh: str = Field(pattern=r"^[A-Za-z0-9_-]{87}$")
+    auth: str = Field(pattern=r"^[A-Za-z0-9_-]{22}$")
+
+
 class React(BaseModel):
     emoji: Annotated[str, StringConstraints(max_length=16), AfterValidator(clean)] = ""
 
@@ -285,6 +292,31 @@ def delete_me(b: Password, response: Response, u: User):
         c.execute("DELETE FROM users WHERE id = %s", (u["id"],))
     hub.kick(u["id"]); hub.push(peers, {"t": "chat"})
     response.delete_cookie("nandi")
+    return {"ok": True}
+
+
+@app.get("/api/push")
+def push_key(u: User):
+    return {"key": push.keys["public"]}
+
+
+@app.put("/api/push")
+def push_on(b: Sub, request: Request, u: User):
+    throttle(("push", u["id"]), 30, 600)
+    if not push.allowed(b.endpoint):
+        raise HTTPException(422, "Is browser me notification nahi chalte")
+    t = digest(request.cookies.get("nandi"))
+    with db.tx() as c:
+        # Ek login ka ek hi phone hota hai, purana subscription hata do
+        c.execute("DELETE FROM push_subs WHERE token_hash = %s OR endpoint = %s", (t, b.endpoint))
+        c.execute("INSERT INTO push_subs VALUES (%s,%s,%s,%s,%s)", (b.endpoint, t, u["id"], b.p256dh, b.auth))
+    return {"ok": True}
+
+
+@app.delete("/api/push")
+def push_off(request: Request, u: User):
+    with db.tx() as c:
+        c.execute("DELETE FROM push_subs WHERE token_hash = %s", (digest(request.cookies.get("nandi")),))
     return {"ok": True}
 
 
@@ -615,7 +647,11 @@ def send(cid: int, b: Send, u: User):
                         (cid, u["id"], kind, body, media, json.dumps(meta), b.reply_to, bool(b.forward_of), b.client_id)).fetchone()["id"]
         c.execute("UPDATE members SET read_id = %s, delivered_id = %s WHERE chat_id = %s AND user_id = %s", (mid, mid, cid, u["id"]))
         msg, to = c.execute(MSG + "WHERE m.id = %s", (mid,)).fetchone(), member_ids(c, cid)
+        away = push.subs(c, [x for x in to if x != u["id"] and not hub.watching(x)])
     hub.push(to, {"t": "message", "m": msg})
+    text = msg["body"][:200] or {"image": "Photo", "audio": "Voice message", "file": msg["file_name"] or "File"}.get(kind, "")
+    group = m["kind"] == "group"
+    push.send(away, dict(chat=cid, title=m["title"] if group else u["name"], body=f"{u['name']}: {text}" if group else text))
     return msg
 
 
@@ -754,6 +790,9 @@ async def ws(sock: WebSocket):
             raw = await sock.receive_text()
             if raw == "ping":
                 conn.put('{"t":"pong"}')
+                continue
+            if raw in ("visible", "hidden"):
+                conn.visible = raw == "visible"
                 continue
             try:
                 throttle(("ws", u["id"]), 200, 10)

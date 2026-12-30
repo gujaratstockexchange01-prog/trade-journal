@@ -70,3 +70,14 @@ CREATE TABLE IF NOT EXISTS blocks (
   blocked_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
   PRIMARY KEY (user_id, blocked_id)
 );
+CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value text NOT NULL);
+-- Notification session se juda hai: logout ya account delete hote hi us phone par band.
+CREATE TABLE IF NOT EXISTS push_subs (
+  endpoint text PRIMARY KEY,
+  token_hash bytea NOT NULL REFERENCES sessions ON DELETE CASCADE,
+  user_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
+  p256dh text NOT NULL,
+  auth text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs (user_id);
+CREATE INDEX IF NOT EXISTS push_subs_token ON push_subs (token_hash);

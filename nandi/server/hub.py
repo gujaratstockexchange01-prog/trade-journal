@@ -8,6 +8,7 @@ from fastapi.encoders import jsonable_encoder
 class Conn:
     def __init__(self, token):
         self.token = token
+        self.visible = False        # app is waqt screen par khula hai
         self.queue = asyncio.Queue(maxsize=500)
         self.dead = asyncio.Event()
 
@@ -37,6 +38,9 @@ class Hub:
 
     def online(self, uid):
         return uid in self.conns
+
+    def watching(self, uid):
+        return any(c.visible for c in tuple(self.conns.get(uid, ())))
 
     def push(self, uids, event):
         """Kisi bhi thread se bula sakte hain."""

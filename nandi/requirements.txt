@@ -2,3 +2,4 @@ fastapi==0.168.5
 uvicorn==0.58.0
 websockets==17.4
 psycopg[binary,pool]==3.3.11
+pywebpush==2.5.0

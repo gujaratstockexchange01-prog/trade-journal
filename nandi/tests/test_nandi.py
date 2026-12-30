@@ -171,3 +171,42 @@ def test_live(user):
     with pytest.raises(WebSocketDisconnect):
         with a.websocket_connect("/ws", headers={"origin": "https://evil.example"}):
             pass
+
+
+def test_push(user, monkeypatch):
+    import http_ece
+    import requests
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    from server import push
+    k, secret, got = ec.generate_private_key(ec.SECP256R1()), os.urandom(16), []
+    status = [201]
+
+    def post(url, data=None, headers=None, **_):
+        got.append((url, http_ece.decrypt(data, private_key=k, auth_secret=secret, version="aes128gcm").decode(), headers))
+        r = requests.Response(); r.status_code = status[0]
+        return r
+    monkeypatch.setattr(requests, "post", post)
+    monkeypatch.setattr(push.pool, "submit", lambda f, *a: f(*a))
+    a, b = user("Asha"), user()
+    cid = direct(a, b)
+    sub = dict(endpoint="https://fcm.googleapis.com/fcm/send/" + b.u, auth=push.b64(secret),
+               p256dh=push.b64(k.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)))
+    for bad in ("http://fcm.googleapis.com/x", "https://169.254.169.254/", "https://evil.com/fcm.googleapis.com",
+                "https://evilpush.apple.com.x.in/", "https://fcm.googleapis.com:8080/", "https://notpush.apple.com/"):
+        assert b.put("/api/push", json=sub | {"endpoint": bad}).status_code == 422, bad
+    assert b.put("/api/push", json=sub).status_code == 200
+    say(a, cid, "band app me bhi")
+    assert '"title": "Asha"' in got[0][1] and "band app me bhi" in got[0][1]
+    assert any(x.lower() == "authorization" for x in got[0][2])
+    say(b, cid, "apna message"); assert len(got) == 1           # khud ko nahi
+    with live(b) as wb:
+        say(a, cid, "hidden"); assert len(got) == 2             # app khula par screen par nahi
+        wb.send_text("visible"); wb.send_text("ping"); until(wb, "pong")
+        say(a, cid, "saamne"); assert len(got) == 2             # screen par hai, notification nahi
+    status[0] = 410
+    say(a, cid, "gaya"); assert len(got) == 3
+    say(a, cid, "phir"); assert len(got) == 3                   # mara hua subscription hat gaya
+    status[0] = 201
+    b.put("/api/push", json=sub); b.post("/api/logout")
+    say(a, cid, "logout ke baad"); assert len(got) == 3

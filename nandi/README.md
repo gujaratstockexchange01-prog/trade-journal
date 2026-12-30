@@ -5,9 +5,10 @@ Trade Journal se bilkul alag hai: apna server, apna database.
 
 **Hai:** 1-se-1 chat, groups (admin, member jodna/hatana), photo, voice message, file (10 MB tak), reply, forward,
 reactions, sabke liye delete, tick (bheja / pahuncha / padha), typing, online aur last seen, message search, block,
-profile photo, invite link, dark mode, internet jaane par message ruk kar apne aap bhejna.
+profile photo, invite link, dark mode, app band hone par notification
+(iPhone par sirf Home Screen se kholne par, iOS 16.4+), internet jaane par message ruk kar apne aap bhejna.
 
-**Abhi nahi hai:** voice/video call, status, app band hone par notification, end-to-end encryption
+**Abhi nahi hai:** voice/video call, status, end-to-end encryption
 (server chalane wala messages padh sakta hai), phone number / OTP (login username aur password se hai),
 password reset, Play Store app.
 
