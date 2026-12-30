@@ -25,7 +25,7 @@ namespace BharatTruck.Editor
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            BuildLighting();
+            Light sun = BuildLighting();
             TerrainBuilder.Build();
             BuildProps();
             OffroadArea offroad = OffroadBuilder.Build();
@@ -59,13 +59,15 @@ namespace BharatTruck.Editor
             WorldServices services = WorldBuilder.AddServices(world, spawner, input, haul, traffic);
             Navigator navigator = WorldBuilder.AddNavigator(world, spawner, haul);
 
-            BuildHud(input, keyboard, spawner, switcher, graphics, trucks, effects, haul, world, streamer, traffic, services, navigator);
+            SkyDirector sky = WorldBuilder.AddSky(world, spawner, switcher, effects, sun, traffic, offroad, haul, out TruckSound sound);
+
+            BuildHud(input, keyboard, spawner, switcher, graphics, trucks, effects, haul, world, streamer, traffic, services, navigator, sky, sound);
 
             ProjectPaths.EnsureFolderFor(ProjectPaths.Scene);
             EditorSceneManager.SaveScene(scene, ProjectPaths.Scene);
         }
 
-        private static void BuildLighting()
+        private static Light BuildLighting()
         {
             var sun = new GameObject("Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
@@ -75,12 +77,13 @@ namespace BharatTruck.Editor
             sun.transform.rotation = Quaternion.Euler(48f, -35f, 0f);
 
             RenderSettings.sun = sun;
-            RenderSettings.skybox = AssetDatabase.GetBuiltinExtraResource<Material>("Default-Skybox.mat");
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
             // Fixed gradient ambient: needs no light bake, so it looks the same on every device.
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.55f, 0.62f, 0.72f);
             RenderSettings.ambientEquatorColor = new Color(0.45f, 0.45f, 0.42f);
             RenderSettings.ambientGroundColor = new Color(0.22f, 0.2f, 0.17f);
+            return sun; // SkyDirector moves it with the clock
         }
 
         private static void BuildProps()
@@ -138,7 +141,7 @@ namespace BharatTruck.Editor
 
         private static void BuildHud(VehicleInputHub input, KeyboardVehicleInput keyboard, PlayerSpawner spawner,
             CameraSwitcher switcher, GraphicsQualityManager graphics, TruckCatalogue trucks, WheelEffects effects, HaulDirector haul,
-            OpenWorld world, WorldStreamer streamer, WorldTraffic traffic, WorldServices services, Navigator navigator)
+            OpenWorld world, WorldStreamer streamer, WorldTraffic traffic, WorldServices services, Navigator navigator, SkyDirector sky, TruckSound sound)
         {
             roundSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
             boxSprite = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
@@ -159,6 +162,7 @@ namespace BharatTruck.Editor
             RectTransform garage = Stretch("Garage", screen);
             RectTransform board = Stretch("JobBoard", screen);
             RectTransform atlas = Stretch("WorldMap", screen);
+            RectTransform settings = Stretch("Settings", screen);
             RectTransform safe = Stretch("DrivingControls", screen);
             RectTransform buttonParent = safe;
 
@@ -222,6 +226,28 @@ namespace BharatTruck.Editor
             way.color = new Color(0.55f, 0.9f, 1f);
             Text care = Label("CareText", safe, topRight, new Vector2(-260f, -345f), new Vector2(480f, 44f), "", 30);
             hud.ConfigureWorld(world, streamer, traffic, services, navigator, minimap, BuildMap(), openMap, way, care);
+
+            TouchPedal horn = Pedal("HornButton", "HORN", Vector2.zero, new Vector2(270f, 90f), new Color(0.1f, 0.1f, 0.12f, 0.7f));
+            var hornPlace = (RectTransform)horn.transform;
+            hornPlace.anchorMin = hornPlace.anchorMax = topRight;
+            hornPlace.anchoredPosition = new Vector2(-450f, -270f);
+            Button openSettings = MakeButton("SettingsButton", "SETTINGS", topRight, new Vector2(-160f, -430f), new Vector2(270f, 90f));
+            hud.ConfigureLook(sky, sound, BuildSettings(), openSettings, horn);
+
+            LookPanel BuildSettings()
+            {
+                buttonParent = settings;
+                Image card = Panel("Card", settings, middle, Vector2.zero, new Vector2(900f, 900f), boxSprite, new Color(0.03f, 0.15f, 0.2f, 0.96f));
+                Text title = Label("Title", card.transform, middle, new Vector2(0f, 385f), new Vector2(840f, 70f), "", 40);
+                var rows = new Button[LookPanel.Rows];
+                for (int i = 0; i < rows.Length; i++) rows[i] = MakeButton("Setting" + i, "", middle, new Vector2(0f, 270f - i * 120f), new Vector2(760f, 105f));
+                Button close = MakeButton("CloseSettings", "DRIVE", middle, new Vector2(0f, -365f), new Vector2(400f, 110f));
+                close.image.color = new Color(0.95f, 0.5f, 0.12f);
+                var panel = settings.gameObject.AddComponent<LookPanel>();
+                panel.Configure(spawner, sky, graphics, safe.gameObject, title, rows, close);
+                settings.gameObject.SetActive(false);
+                return panel;
+            }
 
             MapView MapOn(GameObject owner, float size, int dotCount, float metres)
             {

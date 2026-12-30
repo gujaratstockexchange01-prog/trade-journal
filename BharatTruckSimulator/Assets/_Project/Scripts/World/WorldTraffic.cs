@@ -19,6 +19,7 @@ namespace BharatTruck.World
 
         /// <summary>How many vehicles may be on the road; fewer on weak phones.</summary>
         public int Limit { get; set; } = 18;
+        public System.Collections.Generic.IReadOnlyList<TrafficFlow.Vehicle> Vehicles => flow.Vehicles;
         public int OnRoad
         {
             get

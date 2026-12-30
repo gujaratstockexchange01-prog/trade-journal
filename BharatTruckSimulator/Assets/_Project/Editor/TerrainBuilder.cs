@@ -89,7 +89,7 @@ namespace BharatTruck.Editor
         {
             string layerPath = $"{ProjectPaths.Terrain}/{name}.terrainlayer";
             var layer = AssetDatabase.LoadAssetAtPath<TerrainLayer>(layerPath);
-            if (layer != null) return layer;
+            if (layer != null) return Bumpy(layer);
 
             const int size = 256;
             var texture = new Texture2D(size, size, TextureFormat.RGB24, false);
@@ -111,6 +111,14 @@ namespace BharatTruck.Editor
                 smoothness = 0f
             };
             AssetDatabase.CreateAsset(layer, layerPath);
+            return Bumpy(layer);
+        }
+
+        private static TerrainLayer Bumpy(TerrainLayer layer)
+        {
+            layer.normalMapTexture = WorldBuilder.BumpPicture();
+            layer.normalScale = 0.7f;
+            EditorUtility.SetDirty(layer);
             return layer;
         }
     }

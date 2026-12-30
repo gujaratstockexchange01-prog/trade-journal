@@ -14,7 +14,7 @@ PKG = f"{D}/Resources/PackageManager"
 LIB = f"{PKG}/ProjectTemplates/libcache/com.unity.template.3d-cross-platform-17.0.14/ScriptAssemblies"
 NUNIT = f"{PKG}/BuiltInPackages/com.unity.ext.nunit/net40/unity-custom/nunit.framework.dll"
 SHARDS = max(1, min(4, os.cpu_count() or 1))  # test processes run side by side
-TEST_FILES = ["TruckRig.cs", "HeavyTruckTests.cs", "TruckCollectionTests.cs", "TerrainAndQualityTests.cs", "OffroadTests.cs", "HaulPilot.cs", "CargoTests.cs", "WorldPilot.cs", "WorldTests.cs", "CareerTests.cs"]
+TEST_FILES = ["TruckRig.cs", "HeavyTruckTests.cs", "TruckCollectionTests.cs", "TerrainAndQualityTests.cs", "OffroadTests.cs", "HaulPilot.cs", "CargoTests.cs", "WorldPilot.cs", "WorldTests.cs", "CareerTests.cs", "LookAndSoundTests.cs"]
 
 
 def load_asmdefs():

@@ -14,7 +14,7 @@ namespace BharatTruck.Tests
         private static WorldMap map;
         private static WorldArt art;
 
-        private static WorldMap Map
+        internal static WorldMap Map
         {
             get
             {

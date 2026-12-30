@@ -1,5 +1,6 @@
 using BharatTruck.Cameras;
 using BharatTruck.Core;
+using BharatTruck.Input;
 using BharatTruck.Settings;
 using BharatTruck.Vehicle;
 using BharatTruck.World;
@@ -44,6 +45,12 @@ namespace BharatTruck.UI
         [SerializeField] private MapPanel mapPanel;
         [SerializeField] private Button mapButton;
         [SerializeField] private Text wayText, careText;
+
+        [SerializeField] private SkyDirector sky;
+        [SerializeField] private TruckSound sound;
+        [SerializeField] private LookPanel lookPanel;
+        [SerializeField] private Button settingsButton;
+        [SerializeField] private TouchPedal horn;
 
         private Text directionLabel, cameraLabel, qualityLabel, transmissionLabel, differentialLabel, loadLabel, lightsLabel, tipLabel, travelLabel, actionLabel, jobsLabel;
         private HaulJob slipShown;
@@ -116,8 +123,21 @@ namespace BharatTruck.UI
             careText = care;
         }
 
+        public void ConfigureLook(SkyDirector director, TruckSound truckSound, LookPanel panel, Button openSettings, TouchPedal hornButton)
+        {
+            sky = director;
+            sound = truckSound;
+            lookPanel = panel;
+            settingsButton = openSettings;
+            horn = hornButton;
+        }
+
         private void OnEnable() => services.GarageWanted += garage.Open;
-        private void OnDisable() => services.GarageWanted -= garage.Open;
+        private void OnDisable()
+        {
+            services.GarageWanted -= garage.Open;
+            sound.Honk(false);
+        }
 
         private void Awake()
         {
@@ -153,6 +173,7 @@ namespace BharatTruck.UI
                 else services.Act();
             });
             mapButton.onClick.AddListener(mapPanel.Open);
+            settingsButton.onClick.AddListener(lookPanel.Open);
         }
 
         private void Update()
@@ -175,6 +196,9 @@ namespace BharatTruck.UI
             bool low = graphics.Current == GraphicsTier.Low;
             streamer.PlantRange = low ? 240f : 380f;
             traffic.Limit = low ? 11 : 18;
+            sky.Rain.Limit = graphics.Current switch { GraphicsTier.Low => 350, GraphicsTier.Medium => 800, _ => RainView.Most };
+            sky.ReflectionPause = graphics.Current switch { GraphicsTier.Low => 30f, GraphicsTier.Medium => 14f, _ => 5f };
+            sound.Honk(horn.IsPressed);
             travelLabel.text = spawner.Place switch
             {
                 0 => "AT: VILLAGE", 1 => "AT: GRAVEL", 2 => "AT: MUD", 3 => "AT: ROCKS", 4 => "AT: HILL", 5 => "AT: SAND PIT",

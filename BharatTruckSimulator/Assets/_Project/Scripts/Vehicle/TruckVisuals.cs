@@ -49,6 +49,7 @@ namespace BharatTruck.Vehicle
         /// <summary>0 = body down, 1 = fully raised.</summary>
         public float Tip => tipBody.Share;
         public bool TipRaising => tipBody.Raising;
+        public bool TipMoving => tipBody.Raising ? Tip < 1f : Tip > 0f;
         /// <summary>Cargo ran out over the tail.</summary>
         public event Action<CargoAmount> Poured;
         /// <summary>The body has come down again.</summary>
@@ -115,6 +116,9 @@ namespace BharatTruck.Vehicle
             LightsOn = on;
             rig.headlight.enabled = on;
         }
+
+        /// <summary>Strength of the beam. It is raised in the dark.</summary>
+        public float HeadlightPower { set => rig.headlight.intensity = value; }
 
         /// <summary>Live door mirrors cost two small extra camera passes, so they run only in the cabin view.</summary>
         public void SetMirrors(bool on)

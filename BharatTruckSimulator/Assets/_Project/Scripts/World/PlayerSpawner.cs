@@ -60,6 +60,9 @@ namespace BharatTruck.World
         /// <summary>The driver's right foot, 0 to 1.</summary>
         public float Throttle { get; private set; }
 
+        /// <summary>Manual gearbox: the clutch was not pressed, or the gear does not fit the speed.</summary>
+        public event System.Action GearRefused;
+
         private void Start()
         {
             string saved = GarageStore.Truck;
@@ -166,7 +169,7 @@ namespace BharatTruck.World
 
         public void Shift(int step)
         {
-            if (Truck != null) Truck.TryShift(step);
+            if (Truck != null && !Truck.IsAutomatic && !Truck.TryShift(step)) GearRefused?.Invoke();
         }
 
         public void CycleDifferential()

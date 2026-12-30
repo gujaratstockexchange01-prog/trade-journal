@@ -1,6 +1,6 @@
 # Bharat Truck Simulator
 
-Standalone Unity 6 (6000.3 LTS) URP project for Android. **Stage 1: drivable prototype. Stage 2: heavy-truck physics. Stage 3: six Indian heavy trucks and a garage. Stage 4: off-road valley. Stage 5: material haulage. Stage 6: open world. Stage 7: career.**
+Standalone Unity 6 (6000.3 LTS) URP project for Android. **Stage 1: drivable prototype. Stage 2: heavy-truck physics. Stage 3: six Indian heavy trucks and a garage. Stage 4: off-road valley. Stage 5: material haulage. Stage 6: open world. Stage 7: career. Stage 8: light, weather and sound.**
 It shares a repository with Trade Journal but nothing else.
 
 ## Status
@@ -8,9 +8,10 @@ It shares a repository with Trade Journal but nothing else.
 | Check | Result |
 |---|---|
 | All scripts compile with Unity 6000.3.28f1's compiler (editor and Android IL2CPP profiles) | Passed |
-| 181 engine-independent tests: the real `HeavyTruck` physics on flat road, slopes and uneven ground; seven kinds of ground compared; all six trucks driven over the whole 1.1 km off-road trail, empty and full; the cargo rules, and one whole job per truck from the first bucket to the payment; every road of the open world driven with real trucks, its route finding, traffic and services; the career rules, saved games damaged in every line, whole careers from the first job to level 10, and contracts driven on the real roads; the model and map files; terrain and quality tier | Passed |
+| 214 engine-independent tests: the real `HeavyTruck` physics on flat road, slopes and uneven ground; seven kinds of ground compared; all six trucks driven over the whole 1.1 km off-road trail, empty and full; the cargo rules, and one whole job per truck from the first bucket to the payment; every road of the open world driven with real trucks, its route finding, traffic and services; the career rules, saved games damaged in every line, whole careers from the first job to level 10, and contracts driven on the real roads; the model and map files; terrain and quality tier; clock, weather and light at every minute of the day; the sound itself, measured for pitch, loudness and clipping | Passed |
+| Sky shader compiles with glslang against Unity's own `UnityCG.cginc` (Vulkan) | Passed; its look in Unity is **not checked** |
 | Project import and scene generation | **Not run**: needs a Unity licence |
-| 14 play-mode tests (a job that survives a restart, buying in the garage, driving, the open world and its streaming, a fuel station, every truck in the garage, every off-road section with its wheel effects, a tipper job from loading to payment), 3 project configuration tests | Written and compiling, **not run** |
+| 15 play-mode tests (time, weather and sound settings, a job that survives a restart, buying in the garage, driving, the open world and its streaming, a fuel station, every truck in the garage, every off-road section with its wheel effects, a tipper job from loading to payment), 3 project configuration tests | Written and compiling, **not run** |
 | Android APK build, run on a phone | **Not run** |
 
 The engine-independent tests use a small rigid body that is integrated like PhysX, not PhysX itself.
@@ -36,6 +37,8 @@ After the first import, commit the generated `Scenes`, `Prefabs`, `Config`, `Gen
 | Camera: chase, cabin, top | CAM | C |
 | Return to spawn, or to the nearest road in the open world | RESET | Backspace |
 | Graphics: low, medium, high | GFX | - |
+| Horn (hold) | HORN | - |
+| Time of day, weather, sound, horn, graphics | SETTINGS | - |
 | Automatic / manual gearbox (manual starts in neutral) | AUTO | M |
 | Manual: clutch, gear up, gear down | CLUTCH, GEAR +, GEAR - | Shift, E, Q |
 | Differential: open, limited slip, locked | DIFF | F |
@@ -129,6 +132,26 @@ The rules are in `Core/Career.cs` and `Core/HaulJob.cs`; `CareerStore` keeps the
 | Sahyadri Ghat 3723 | Rs 360,000 | 5 |
 | Indus Colossal 4230 | Rs 450,000 | 6 |
 
+## Light, weather and sound
+
+Nothing here changes physics: rain makes the road look and sound wet, the grip stays the same.
+
+- **Clock**: one hour passes in a minute of play. Sun by day, moon and stars by night. The time can also be fixed: morning, noon, evening, night.
+- **Weather**: clear, cloudy, rain, fog. It changes by itself every few minutes, or stays as chosen. Fog comes by itself only at night and in the early morning.
+- **Rules** are in `Core/Atmosphere.cs`; `World/SkyDirector` applies them: sun, haze, `Shaders/Sky.shader`, a reflection probe that sees only the sky, darker and shinier ground when wet,
+  lit windows and stronger headlights at night. Headlights come on by themselves in the dark.
+- **Surfaces**: URP Lit with small bumps and grain on land and roads, shining window panes. Wet ground gives no dust, a wet road gives spray. Standing puddles are only in the off-road valley.
+- **Sound** is worked out sample by sample in `Core/TruckSynth.cs`; there are no recordings. Pitch follows the rpm, loudness and tone follow the load. Turbo, gear whine, tyres on eight kinds of ground,
+  spray, skidding, brakes, air hiss, springs, creaks, reverse beeper, rain, wind, thunder, three horns.
+
+| Tier | Rain drops | New reflection | Shadows | Headlight |
+|---|---|---|---|---|
+| Low | 350 | every 30 s | 35 m | one light per object |
+| Medium | 800 | 14 s | 70 m | yes |
+| High | 1500 | 5 s | 130 m, soft | yes |
+
+A new reflection is made only when the sky has changed. Rain is one draw call, all lamps of streets and traffic are two.
+
 ## Trucks
 
 | Truck | Type | Wheels | Empty | Payload | Torque | Top speed |
@@ -159,6 +182,7 @@ python3 Tools/offline_check.py         # compile + logic tests only, needs Docke
 - `Scripts/Vehicle`: `TruckController` runs that model on a Rigidbody with ray-cast wheels; `TruckConfig` holds all truck tuning data; `TruckVisuals` moves the steering wheel, dials, lamps, mirrors and tipping body; `CargoPile` shows the load; `TruckCatalogue` lists the trucks
 - `Scripts/World/OpenWorld`, `WorldStreamer`, `WorldTraffic`, `WorldServices`, `Navigator`: the open world in the scene
 - `Scripts/World/HaulDirector` runs the jobs and `Excavator` poses the diggers
+- `Scripts/World/SkyDirector`, `RainView`, `NightLamps`, `TruckSound`: time of day, weather, lamps and sound in the scene
 - `Scripts/Input`, `Cameras`, `World`, `UI`, `Settings`: one assembly each
 - `Models/Trucks`: the six trucks (geometry and specification); `Models/Terrain`: the baked off-road map; `Models/World`: the baked open world
 - `Editor`: generates the prefabs, terrain and scene; Android builds

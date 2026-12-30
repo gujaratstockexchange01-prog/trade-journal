@@ -183,6 +183,8 @@ namespace BharatTruck.World
             triangles.Clear();
         }
 
+        private readonly List<Vector4> tangents = new List<Vector4>();
+
         private GameObject Finish(Square square, string name, Material material, bool solid)
         {
             var mesh = new Mesh { name = name, indexFormat = points.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
@@ -190,6 +192,12 @@ namespace BharatTruck.World
             mesh.SetUVs(0, uvs);
             mesh.SetTriangles(triangles, 0);
             mesh.SetNormals(normals);
+            if (solid)
+            {
+                // The fine bumps of land and roads need a direction to lie in.
+                while (tangents.Count < points.Count) tangents.Add(new Vector4(1f, 0f, 0f, -1f));
+                mesh.SetTangents(tangents, 0, points.Count);
+            }
             mesh.RecalculateBounds();
             square.Meshes.Add(mesh);
             var item = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));

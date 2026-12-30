@@ -1,1 +1,1 @@
-{ "name": "BharatTruck.UI", "rootNamespace": "BharatTruck.UI", "references": ["BharatTruck.Core", "BharatTruck.Vehicle", "BharatTruck.Cameras", "BharatTruck.World", "BharatTruck.Settings", "UnityEngine.UI"], "autoReferenced": true }
+{ "name": "BharatTruck.UI", "rootNamespace": "BharatTruck.UI", "references": ["BharatTruck.Core", "BharatTruck.Vehicle", "BharatTruck.Cameras", "BharatTruck.Input", "BharatTruck.World", "BharatTruck.Settings", "UnityEngine.UI"], "autoReferenced": true }

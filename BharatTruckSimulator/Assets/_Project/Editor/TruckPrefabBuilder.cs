@@ -220,9 +220,10 @@ namespace BharatTruck.Editor
                 lamp.localRotation = Quaternion.Euler(5f, 0f, 0f);
                 var light = rig.headlight = lamp.gameObject.AddComponent<Light>();
                 light.type = LightType.Spot;
-                light.range = 45f;
+                light.range = 80f;
                 light.spotAngle = 75f;
-                light.intensity = 60f;
+                light.innerSpotAngle = 30f;
+                light.intensity = 60f; // SkyDirector raises it in the dark
                 light.color = new Color(1f, 0.95f, 0.8f);
                 light.shadows = LightShadows.None;
                 light.enabled = false;

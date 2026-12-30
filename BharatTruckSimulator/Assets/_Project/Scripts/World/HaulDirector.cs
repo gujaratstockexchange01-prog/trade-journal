@@ -330,6 +330,7 @@ namespace BharatTruck.World
             if (added > 0f)
             {
                 truck.CargoChanged();
+                CargoLanded?.Invoke();
                 if (!HaulYard.OnPallets(truck.Cargo.Kind))
                     for (int i = 0; i < 20; i++) Drop(rim + Vector3.up * 0.4f, Vector3.down, 1.1f);
             }
@@ -395,6 +396,9 @@ namespace BharatTruck.World
             Say(Job.Gone(truck.Cargo) > Job.LossLimit * 0.6f ? $"CAREFUL! {Tonnes(Mathf.Max(0f, Job.LossLimit - Job.Gone(truck.Cargo)))} MORE LOSS AND THE JOB FAILS"
                 : hurt.Broken > hurt.Kg ? "CARGO IS BREAKING! SLOW DOWN" : "CARGO IS SPILLING! SLOW DOWN");
         }
+
+        /// <summary>A bucket or a pallet came down on the truck.</summary>
+        public event System.Action CargoLanded;
 
         private void Drop(Vector3 at, Vector3 velocity, float spread)
         {

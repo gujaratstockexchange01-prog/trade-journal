@@ -410,5 +410,46 @@ namespace BharatTruck.Tests
             Assert.That(spawner.SelectedId, Is.EqualTo("vc"));
             yield return new WaitForSeconds(1f);
         }
-    }
+    
+        [UnityTest]
+        public IEnumerator Settings_ChangeTimeAndWeather_AndTheTruckIsHeard()
+        {
+            var sky = UnityEngine.Object.FindFirstObjectByType<SkyDirector>();
+            var sound = UnityEngine.Object.FindFirstObjectByType<TruckSound>();
+            var lights = GameObject.Find("Sun").GetComponent<Light>();
+            Assert.That(sky, Is.Not.Null);
+            try
+            {
+                LookSettings.Volume = 2;
+                LookSettings.Weather = WeatherChoice.Clear;
+                LookSettings.Time = TimeChoice.Noon;
+                sky.Snap();
+                yield return null;
+                yield return null;
+                float noon = lights.intensity;
+                Assert.That(sky.Rain.Drops, Is.EqualTo(0));
+                Assert.That(sky.ReflectionsMade, Is.GreaterThan(0));
+
+                LookSettings.Time = TimeChoice.Night;
+                LookSettings.Weather = WeatherChoice.Rain;
+                sky.Snap();
+                yield return null;
+                yield return null;
+                Assert.That(lights.intensity, Is.LessThan(noon * 0.3f));
+                Assert.That(sky.Rain.Drops, Is.GreaterThan(100));
+                Assert.That(spawner.Visuals.LightsOn, Is.True, "headlights come on in the dark");
+
+                float idle = sound.Mix.Roar;
+                gas.OnPointerDown(gasPointer);
+                yield return WaitUntil(() => truck.SpeedKmh > 5f, 15f, "truck moves");
+                Assert.That(sound.Mix.Roar, Is.GreaterThan(idle * 1.5f));
+                gas.OnPointerUp(gasPointer);
+            }
+            finally
+            {
+                LookSettings.Time = TimeChoice.Running;
+                LookSettings.Weather = WeatherChoice.Changing;
+            }
+        }
+}
 }

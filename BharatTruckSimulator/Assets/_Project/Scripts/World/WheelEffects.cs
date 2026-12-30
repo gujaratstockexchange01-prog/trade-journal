@@ -35,6 +35,10 @@ namespace BharatTruck.World
 
         /// <summary>Share of the full particle count, 0 to 1. Set by the HUD from the graphics tier.</summary>
         public float Budget { get; set; } = 1f;
+        /// <summary>Brightness of the day, 0 to 1: dust does not glow at night.</summary>
+        public float Light { get; set; } = 1f;
+        /// <summary>How wet the ground is, 0 to 1. Wet ground gives no dust, a wet road gives spray.</summary>
+        public float Wet { get; set; }
         public int DustCount => dust.particleCount;
         public int BitCount => bits.particleCount;
         /// <summary>Track pieces laid since the scene started.</summary>
@@ -135,10 +139,13 @@ namespace BharatTruck.World
             if (Random.value > Budget + 0.3f) return;
             bits.Emit(new ParticleSystem.EmitParams
             {
-                position = position, velocity = velocity, startColor = colour * (0.8f + Random.value * 0.35f) + Color.black,
+                position = position, velocity = velocity, startColor = Lit(colour * (0.8f + Random.value * 0.35f) + Color.black),
                 startSize = size, startLifetime = seconds
             }, 1);
         }
+
+        /// <summary>Particles are drawn without lighting, so the time of day is put into their colour.</summary>
+        private Color Lit(Color colour) => new Color(colour.r * Light, colour.g * Light, colour.b * Light, colour.a);
 
         private void OnDestroy() => Destroy(tracks);
 
@@ -189,8 +196,10 @@ namespace BharatTruck.World
         {
             float rim = Mathf.Abs(wheel.Spin) * truck.WheelRadius, skid = Mathf.Max(0f, Mathf.Abs(rim - speed) - 0.5f);
             float activity = Mathf.Min(1.6f, (speed > 0.6f ? speed / 11f : 0f) + skid * 0.3f);
-            float bitRate = look.Bits * 9f, dustRate = look.Dust * 11f;
-            owed[index] += Time.deltaTime * activity * Budget * (wet ? 62f : bitRate + dustRate) * (wheel.Drives ? 1f : 0.55f);
+            float bitRate = look.Bits * 9f, dustRate = look.Dust * 11f * (1f - Wet);
+            SurfaceType surface = truck.SurfaceUnder(index);
+            float sprayRate = surface == SurfaceType.Asphalt || surface == SurfaceType.Broken ? 26f * Wet : 0f;
+            owed[index] += Time.deltaTime * activity * Budget * (wet ? 62f : bitRate + dustRate + sprayRate) * (wheel.Drives ? 1f : 0.55f);
             Vector3 back = truck.transform.forward * -Mathf.Sign(wheel.Spin), side = truck.transform.right * Mathf.Sign(wheel.X);
             for (int n = 0; owed[index] >= 1f && n < 4; n++)
             {
@@ -200,10 +209,10 @@ namespace BharatTruck.World
                 {
                     position = ground + back * 0.3f + side * ((Random.value - 0.5f) * (wheel.Drives ? 0.6f : 0.3f)) + Vector3.up * 0.1f
                 };
-                if (wet)
+                if (wet || Random.value * (bitRate + dustRate + sprayRate) < sprayRate)
                 {
                     emit.velocity = back * (away * 0.7f) + side * (out01 * (1.5f + speed * 0.3f)) + Vector3.up * (up * (1.2f + speed * 0.28f));
-                    emit.startColor = Random.value < 0.5f ? new Color(0.42f, 0.33f, 0.24f) : new Color(0.3f, 0.21f, 0.13f);
+                    emit.startColor = Lit(!wet ? new Color(0.62f, 0.67f, 0.7f, 0.6f) : Random.value < 0.5f ? new Color(0.42f, 0.33f, 0.24f) : new Color(0.3f, 0.21f, 0.13f));
                     emit.startSize = 0.12f + Random.value * 0.24f;
                     emit.startLifetime = 0.9f;
                     bits.Emit(emit, 1);
@@ -212,7 +221,7 @@ namespace BharatTruck.World
                 {
                     bool mud = look.Bits > 2f;
                     emit.velocity = back * away + side * (out01 * (0.8f + speed * 0.06f)) + Vector3.up * (up * (1f + rim * 0.2f));
-                    emit.startColor = look.BitColour * (0.8f + Random.value * 0.4f) + Color.black; // keeps alpha at 1
+                    emit.startColor = Lit(look.BitColour * (0.8f + Random.value * 0.4f) + Color.black); // keeps alpha at 1
                     emit.startSize = (mud ? 0.07f : 0.035f) + Random.value * (mud ? 0.17f : 0.05f);
                     emit.startLifetime = 1.1f;
                     bits.Emit(emit, 1);
@@ -220,7 +229,7 @@ namespace BharatTruck.World
                 else
                 {
                     emit.velocity = back * (away * 0.35f) + side * (out01 * 0.7f) + Vector3.up * (up * 0.5f);
-                    emit.startColor = look.DustColour;
+                    emit.startColor = Lit(look.DustColour);
                     emit.startSize = 0.6f + activity * 0.6f;
                     emit.startLifetime = 1.3f + Random.value;
                     dust.Emit(emit, 1);

@@ -1,9 +1,11 @@
 using System.IO;
+using BharatTruck.Cameras;
 using BharatTruck.Core;
 using BharatTruck.Input;
 using BharatTruck.World;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace BharatTruck.Editor
 {
@@ -47,7 +49,7 @@ namespace BharatTruck.Editor
             var streamer = world.gameObject.AddComponent<WorldStreamer>();
             Material plants = Textured("World_Plants", PaletteTexture(world.Art), 0.05f);
             plants.enableInstancing = true;
-            streamer.Configure(world, spawner, GroundMaterial(), Textured("World_Roads", RoadTexture(), 0.1f), Textured("World_Painted", PaletteTexture(world.Art), 0.15f),
+            streamer.Configure(world, spawner, GroundMaterial(), RoadMaterial(), PaintedMaterial(world.Art),
                 Textured("World_Signs", Load<Texture2D>(ProjectPaths.WorldSigns), 0.1f), plants);
             return streamer;
         }
@@ -55,7 +57,7 @@ namespace BharatTruck.Editor
         public static WorldTraffic AddTraffic(OpenWorld world, PlayerSpawner spawner)
         {
             var traffic = new GameObject("Traffic").AddComponent<WorldTraffic>();
-            traffic.Configure(world, spawner, Textured("World_Painted", PaletteTexture(world.Art), 0.15f));
+            traffic.Configure(world, spawner, PaintedMaterial(world.Art));
             return traffic;
         }
 
@@ -94,6 +96,13 @@ namespace BharatTruck.Editor
         private static Material GroundMaterial()
         {
             Material material = Textured("World_Ground", Load<Texture2D>(ProjectPaths.WorldGround), 0.03f);
+            AddGrain(material, Vector2.one * 800f); // 6 m per repeat
+            return material;
+        }
+
+        /// <summary>Fine grain and small bumps over a coarse picture.</summary>
+        private static void AddGrain(Material material, Vector2 repeats)
+        {
             var random = new System.Random(5);
             Texture2D grain = Picture("World_Grain", 128, 128, FilterMode.Bilinear, TextureWrapMode.Repeat, true, (x, y) =>
             {
@@ -101,9 +110,129 @@ namespace BharatTruck.Editor
                 return new Color(shade, shade, shade);
             });
             material.SetTexture("_DetailAlbedoMap", grain);
-            material.SetTextureScale("_DetailAlbedoMap", Vector2.one * 800f); // 6 m per repeat
+            material.SetTexture("_DetailNormalMap", BumpPicture());
+            material.SetFloat("_DetailNormalMapScale", 0.8f);
+            material.SetTextureScale("_DetailAlbedoMap", repeats);
             material.EnableKeyword("_DETAIL_MULX2");
+            EditorUtility.SetDirty(material);
+        }
+
+        /// <summary>Small stones and dents, as a normal map that repeats without seams.</summary>
+        public static Texture2D BumpPicture()
+        {
+            var made = AssetDatabase.LoadAssetAtPath<Texture2D>(ProjectPaths.Materials + "/World_Bumps.png");
+            if (made != null) return made;
+            const int size = 256;
+            var random = new System.Random(23);
+            var height = new float[size, size];
+            for (int i = 0; i < 1400; i++)
+            {
+                int cx = random.Next(size), cy = random.Next(size);
+                float radius = 2f + (float)random.NextDouble() * (float)random.NextDouble() * 9f, up = ((float)random.NextDouble() - 0.35f) * radius * 0.35f;
+                int reach = Mathf.CeilToInt(radius);
+                for (int dy = -reach; dy <= reach; dy++)
+                for (int dx = -reach; dx <= reach; dx++)
+                {
+                    float d = Mathf.Sqrt(dx * dx + dy * dy) / radius;
+                    if (d < 1f) height[(cx + dx + size) % size, (cy + dy + size) % size] += up * (1f - d * d) * (1f - d * d);
+                }
+            }
+            Picture("World_Bumps", size, size, FilterMode.Trilinear, TextureWrapMode.Repeat, true, (x, y) =>
+            {
+                float sx = height[(x + size - 1) % size, y] - height[(x + 1) % size, y], sy = height[x, (y + size - 1) % size] - height[x, (y + 1) % size];
+                Vector3 n = new Vector3(sx, sy, 2f).normalized;
+                return new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f);
+            });
+            var importer = (TextureImporter)AssetImporter.GetAtPath(ProjectPaths.Materials + "/World_Bumps.png");
+            importer.textureType = TextureImporterType.NormalMap;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(ProjectPaths.Materials + "/World_Bumps.png");
+        }
+
+        private static Material RoadMaterial()
+        {
+            Material material = Textured("World_Roads", RoadTexture(), 0.18f);
+            AddGrain(material, new Vector2(WorldStreamer.RoadColumns * 3f, 5f)); // about 2.4 m per repeat
             return material;
+        }
+
+        /// <summary>Painted things. Window panes shine, and SkyDirector lights them at night.</summary>
+        private static Material PaintedMaterial(WorldArt art)
+        {
+            const int size = OpenWorld.PaletteSize;
+            Material material = Textured("World_Painted", PaletteTexture(art), 0.9f);
+            // Alpha is the shine; RGB24 has no alpha, so this picture is written by hand.
+            Texture2D shine = Picture("World_Shine", size, size, FilterMode.Point, TextureWrapMode.Clamp, false, (x, y) => new Color(0f, 0f, 0f, IsPane(art, y * size + x) ? 1f : 0.17f), TextureFormat.RGBA32);
+            Texture2D panes = Picture("World_Panes", size, size, FilterMode.Point, TextureWrapMode.Clamp, false, (x, y) => IsPane(art, y * size + x) ? Color.white : Color.black);
+            material.SetTexture("_MetallicGlossMap", shine);
+            material.EnableKeyword("_METALLICSPECGLOSSMAP");
+            material.SetTexture("_EmissionMap", panes);
+            material.SetColor("_EmissionColor", Color.white * 0.02f); // not quite black, so the shader variant is kept in the build
+            material.EnableKeyword("_EMISSION");
+            material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>The blue-grey that the models use for glass in buildings.</summary>
+        private static bool IsPane(WorldArt art, int colour) => colour < art.Colours
+            && Mathf.Abs(art.Palette[colour * 3] - 0x2c) < 5 && Mathf.Abs(art.Palette[colour * 3 + 1] - 0x5d) < 5 && Mathf.Abs(art.Palette[colour * 3 + 2] - 0x73) < 5;
+
+        /// <summary>Sky, sun, haze, rain, lamps and sound.</summary>
+        public static SkyDirector AddSky(OpenWorld world, PlayerSpawner spawner, CameraSwitcher cameras, WheelEffects effects, Light sun, WorldTraffic traffic, OffroadArea offroad, HaulDirector haul,
+            out TruckSound sound)
+        {
+            Shader shader = Shader.Find("BharatTruck/Sky");
+            if (shader == null) throw new FileNotFoundException("The sky shader is missing.", ProjectPaths.Root + "/Shaders/Sky.shader");
+            string path = ProjectPaths.Materials + "/Sky.mat";
+            var sky = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (sky == null)
+            {
+                ProjectPaths.EnsureFolderFor(path);
+                sky = new Material(shader);
+                AssetDatabase.CreateAsset(sky, path);
+            }
+            RenderSettings.skybox = sky;
+
+            var root = new GameObject("Sky");
+            // The reflections show the sky only, so a new picture costs very little.
+            var probe = new GameObject("SkyReflections").AddComponent<ReflectionProbe>();
+            probe.transform.SetParent(root.transform, false);
+            probe.mode = ReflectionProbeMode.Realtime;
+            probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
+            probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
+            probe.clearFlags = ReflectionProbeClearFlags.Skybox;
+            probe.cullingMask = 0;
+            probe.resolution = 64;
+            probe.hdr = false;
+            probe.size = Vector3.one * 2000f;
+
+            var rain = new GameObject("Rain").AddComponent<RainView>();
+            rain.transform.SetParent(root.transform, false);
+            rain.Configure(cameras.transform, OffroadBuilder.RainMaterial());
+            var lamps = new GameObject("NightLamps").AddComponent<NightLamps>();
+            lamps.transform.SetParent(root.transform, false);
+            lamps.Configure(world, traffic, cameras.transform, OffroadBuilder.LampMaterial());
+
+            var layers = new System.Collections.Generic.HashSet<TerrainLayer>();
+            foreach (Terrain terrain in Object.FindObjectsByType<Terrain>(FindObjectsSortMode.None)) layers.UnionWith(terrain.terrainData.terrainLayers);
+            var director = root.AddComponent<SkyDirector>();
+            director.Configure(spawner, cameras, effects, sun, sky, Existing("World_Painted"), probe, rain, lamps, new[]
+            {
+                Wet("World_Ground", 0.34f, 0.5f), Wet("World_Roads", 0.4f, 0.82f), Wet("World_Plants", 0.2f, 0.35f), Wet("Offroad_Rock", 0.3f, 0.6f), Wet("Prop_Concrete", 0.3f, 0.7f)
+            }, new System.Collections.Generic.List<TerrainLayer>(layers).ToArray());
+
+            sound = new GameObject("Sound", typeof(AudioSource)).AddComponent<TruckSound>();
+            var source = sound.GetComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.loop = true;
+            source.spatialBlend = 0f;
+            source.priority = 0;
+            sound.Configure(spawner, cameras, director, haul, offroad);
+            return director;
+
+            Material Existing(string name) => Load<Material>($"{ProjectPaths.Materials}/{name}.mat");
+            SkyDirector.WetSurface Wet(string name, float darker, float shine) => new SkyDirector.WetSurface { material = Existing(name), darker = darker, shine = shine };
         }
 
         private static Texture2D PaletteTexture(WorldArt art)
@@ -145,11 +274,11 @@ namespace BharatTruck.Editor
             });
         }
 
-        private static Texture2D Picture(string name, int width, int height, FilterMode filter, TextureWrapMode wrap, bool mips, System.Func<int, int, Color> colour)
+        private static Texture2D Picture(string name, int width, int height, FilterMode filter, TextureWrapMode wrap, bool mips, System.Func<int, int, Color> colour, TextureFormat format = TextureFormat.RGB24)
         {
             string path = $"{ProjectPaths.Materials}/{name}.png";
             ProjectPaths.EnsureFolderFor(path);
-            var texture = new Texture2D(width, height, TextureFormat.RGB24, false);
+            var texture = new Texture2D(width, height, format, false);
             for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++)
                 texture.SetPixel(x, y, colour(x, y));

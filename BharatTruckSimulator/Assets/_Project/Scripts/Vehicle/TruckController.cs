@@ -40,6 +40,11 @@ namespace BharatTruck.Vehicle
         /// <summary>Degrees, positive = right.</summary>
         public float SteerAngle => (truck?.SteerAngle ?? 0f) * Mathf.Rad2Deg;
         public bool IsBraking => controls.Brake > 0.05f;
+        /// <summary>The brake pedal, 0 to 1.</summary>
+        public float Brake => controls.Brake;
+        /// <summary>-1 reverse, 0 neutral, 1.. forward.</summary>
+        public int Gear => truck?.Gear ?? 0;
+        public bool IsShifting => truck?.IsShifting ?? false;
         public bool EngineRunning => truck?.EngineRunning ?? false;
         public bool IsAutomatic => truck?.Automatic ?? true;
         public bool AbsActive => truck?.AbsActive ?? false;

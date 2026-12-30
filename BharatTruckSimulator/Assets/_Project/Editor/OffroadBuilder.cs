@@ -194,7 +194,7 @@ namespace BharatTruck.Editor
                 }
                 for (int i = 0; i < around; i++) shape.Triangle(first, first + 1 + i, first + 1 + (i + 1) % around);
             }
-            Material water = ProjectPaths.LitMaterial("Offroad_Puddle", new Color(0.27f, 0.21f, 0.15f), 0.92f);
+            Material water = ProjectPaths.LitMaterial("Offroad_Puddle", new Color(0.2f, 0.16f, 0.12f), 0.96f);
             AddMesh(area, "OffroadPuddles", shape.Save("OffroadPuddles"), water).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
         }
 
@@ -237,6 +237,24 @@ namespace BharatTruck.Editor
 
         public static Material DustMaterial() => EffectMaterial("Effect_Dust", 64, (u, v) => Mathf.SmoothStep(1f, 0f, Distance(u, v)));
         public static Material BitMaterial() => EffectMaterial("Effect_Bits", 32, (u, v) => Mathf.SmoothStep(1f, 0f, (Distance(u, v) - 0.7f) / 0.3f));
+
+        /// <summary>One rain drop; every line shows the middle of the picture.</summary>
+        public static Material RainMaterial() => EffectMaterial("Effect_Rain", 4, (u, v) => 1f);
+
+        /// <summary>Glow of a lamp: a bright core in a soft halo, added to what is behind it.</summary>
+        public static Material LampMaterial()
+        {
+            Material material = EffectMaterial("Effect_Lamp", 64, (u, v) =>
+            {
+                float d = Distance(u, v);
+                return Mathf.Clamp01(Mathf.Pow(Mathf.Max(0f, 1f - d), 3f) + Mathf.SmoothStep(1f, 0f, (d - 0.1f) / 0.12f));
+            });
+            material.SetFloat("_Blend", 2f);
+            material.SetFloat("_DstBlend", (float)BlendMode.One);
+            material.SetFloat("_DstBlendAlpha", (float)BlendMode.One);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
 
         /// <summary>Plain see-through paint for the zone lines and the light column.</summary>
         public static Material ZoneMaterial()
