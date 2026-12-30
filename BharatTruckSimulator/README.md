@@ -1,6 +1,6 @@
 # Bharat Truck Simulator
 
-Standalone Unity 6 (6000.3 LTS) URP project for Android. **Stage 1: drivable prototype. Stage 2: heavy-truck physics. Stage 3: six Indian heavy trucks and a garage. Stage 4: off-road valley. Stage 5: material haulage. Stage 6: open world. Stage 7: career. Stage 8: light, weather and sound.**
+Standalone Unity 6 (6000.3 LTS) URP project for Android. **Stage 1: drivable prototype. Stage 2: heavy-truck physics. Stage 3: six Indian heavy trucks and a garage. Stage 4: off-road valley. Stage 5: material haulage. Stage 6: open world. Stage 7: career. Stage 8: light, weather and sound. Stage 9: main menu, pause and new driving controls.**
 It shares a repository with Trade Journal but nothing else.
 
 ## Status
@@ -8,10 +8,10 @@ It shares a repository with Trade Journal but nothing else.
 | Check | Result |
 |---|---|
 | All scripts compile with Unity 6000.3.28f1's compiler (editor and Android IL2CPP profiles) | Passed |
-| 214 engine-independent tests: the real `HeavyTruck` physics on flat road, slopes and uneven ground; seven kinds of ground compared; all six trucks driven over the whole 1.1 km off-road trail, empty and full; the cargo rules, and one whole job per truck from the first bucket to the payment; every road of the open world driven with real trucks, its route finding, traffic and services; the career rules, saved games damaged in every line, whole careers from the first job to level 10, and contracts driven on the real roads; the model and map files; terrain and quality tier; clock, weather and light at every minute of the day; the sound itself, measured for pitch, loudness and clipping | Passed |
+| 227 engine-independent tests: the real `HeavyTruck` physics on flat road, slopes and uneven ground; seven kinds of ground compared; all six trucks driven over the whole 1.1 km off-road trail, empty and full; the cargo rules, and one whole job per truck from the first bucket to the payment; every road of the open world driven with real trucks, its route finding, traffic and services; the career rules, saved games damaged in every line, whole careers from the first job to level 10, and contracts driven on the real roads; the model and map files; terrain and quality tier; clock, weather and light at every minute of the day; the sound itself, measured for pitch, loudness and clipping; every screen laid out for 27 screen shapes (4:3 to 22:9, with and without a notch) and checked for overlaps, lost buttons, small letters and texts that do not fit | Passed |
 | Sky shader compiles with glslang against Unity's own `UnityCG.cginc` (Vulkan) | Passed; its look in Unity is **not checked** |
 | Project import and scene generation | **Not run**: needs a Unity licence |
-| 15 play-mode tests (time, weather and sound settings, a job that survives a restart, buying in the garage, driving, the open world and its streaming, a fuel station, every truck in the garage, every off-road section with its wheel effects, a tipper job from loading to payment), 3 project configuration tests | Written and compiling, **not run** |
+| 17 play-mode tests (from the main menu to an order, the pause, steering arrows, time, weather and sound settings, a job that survives a restart, buying in the garage, driving, the open world and its streaming, a fuel station, every truck in the garage, every off-road section with its wheel effects, a tipper job from loading to payment), 3 project configuration tests | Written and compiling, **not run** |
 | Android APK build, run on a phone | **Not run** |
 
 The engine-independent tests use a small rigid body that is integrated like PhysX, not PhysX itself.
@@ -30,24 +30,26 @@ After the first import, commit the generated `Scenes`, `Prefabs`, `Config`, `Gen
 
 | Action | Touch | Keyboard |
 |---|---|---|
-| Steer | Drag the wheel | A / D |
+| Steer | Drag the wheel, or hold an arrow | A / D |
 | Accelerate | GAS | W |
 | Brake | BRAKE | S or Space |
 | Drive / reverse (nearly stopped) | DRIVE button | R |
-| Camera: chase, cabin, top | CAM | C |
-| Return to spawn, or to the nearest road in the open world | RESET | Backspace |
-| Graphics: low, medium, high | GFX | - |
+| Camera: chase, cabin, top, far, bumper | CAM | C |
+| Return to spawn, or to the nearest road in the open world | PAUSE > BACK TO THE ROAD | Backspace |
+| Graphics: low, medium, high | PAUSE > SETTINGS | - |
 | Horn (hold) | HORN | - |
-| Time of day, weather, sound, horn, graphics | SETTINGS | - |
+| Pause, or close a screen | II, or the phone's Back key | Escape |
+| Look around | Drag a finger over the road | - |
+| Time of day, weather, sound, horn, steering, button size, camera | PAUSE > SETTINGS | - |
 | Automatic / manual gearbox (manual starts in neutral) | AUTO | M |
 | Manual: clutch, gear up, gear down | CLUTCH, GEAR +, GEAR - | Shift, E, Q |
 | Differential: open, limited slip, locked | DIFF | F |
-| Load for free driving: empty, half, full, 35% over (stopped) | LOAD | L |
-| Travel to the next off-road section, then back to the test ground (not during a job) | OFF-ROAD | - |
-| Job board: missions, contracts, the running job, the last delivery slip, give up | JOBS | - |
+| Load for free driving: empty, half, full, 35% over (stopped) | PAUSE > TEST LOAD | L |
+| Travel to the next off-road section, then back to the test ground (not during a job) | PAUSE > OFF-ROAD VALLEY | - |
+| Job board: missions, contracts, the running job, give up | PAUSE > ORDERS | - |
 | Load, unload, fill diesel, repair, open the garage: whatever is possible here | Orange button | G |
-| Map: choose a place, then SHOW WAY or GO THERE | MAP | - |
-| Garage: buy, upgrade, refuel, repair, sell and repaint trucks, drag to look around | GARAGE | - |
+| Map: choose a place, then SHOW WAY or GO THERE | Tap the mini-map | - |
+| Garage: buy, upgrade, refuel, repair, sell and repaint trucks, drag to look around | PAUSE > GARAGE | - |
 | Headlights | LIGHTS | N |
 | Raise / lower the body and drop the load (tipper or dumper, stopped) | TIP BODY | T |
 
@@ -152,6 +154,19 @@ Nothing here changes physics: rain makes the road look and sound wet, the grip s
 
 A new reflection is made only when the sky has changed. Rain is one draw call, all lamps of streets and traffic are two.
 
+## Screens and controls
+
+The game starts at the main menu: drive on, orders, garage, settings, how to play. An order is shown in full, with its route on the map, before it is taken;
+a slip with stars follows the delivery. The pause screen leads to all of them, puts a stuck truck back on the road and changes the test load.
+
+- `ScreenDirector` shows one screen at a time and stops the game behind the menus. The Back key closes a screen, pauses the drive, and leaves the game from the main menu. A phone call pauses the drive
+- Dashboard: speed, gear and a rev counter with its red part; diesel, condition and cargo weight with warning colours
+- Steering with a wheel or two arrow buttons, three button sizes, five views (chase, cabin, top, far, bumper), and one finger to look around
+- `UiPlan` in `Core` places everything. The canvas is never smaller than 1920 x 1080 units and grows with the screen; the controls follow the safe area, and menus shrink where a notch leaves less room. No letters are below 30 units, about 10 dp on a 360 dp high phone
+- `Editor/UiBuilder` builds the canvas from that plan
+
+The layout is checked by tests; how it looks in Unity is **not checked**.
+
 ## Trucks
 
 | Truck | Type | Wheels | Empty | Payload | Torque | Top speed |
@@ -178,11 +193,12 @@ python3 Tools/offline_check.py         # compile + logic tests only, needs Docke
 
 ## Layout (`Assets/_Project`)
 
-- `Scripts/Core`: `HeavyTruck` (engine, clutch, gearbox, differential, springs, tyres, brakes), `Surface` (ground kinds), `OffroadMap` and terrain maths, `WorldMap`, `RoutePlan`, `TrafficFlow` and `TruckCare` (open world), `CargoLoad`, `HaulJob` and `DiggerArm` (haulage rules), with no engine dependency
+- `Scripts/Core`: `HeavyTruck` (engine, clutch, gearbox, differential, springs, tyres, brakes), `Surface` (ground kinds), `OffroadMap` and terrain maths, `WorldMap`, `RoutePlan`, `TrafficFlow` and `TruckCare` (open world), `CargoLoad`, `HaulJob` and `DiggerArm` (haulage rules), `UiPlan`, `ScreenFlow`, `DashRules` and `UiText` (screens), with no engine dependency
 - `Scripts/Vehicle`: `TruckController` runs that model on a Rigidbody with ray-cast wheels; `TruckConfig` holds all truck tuning data; `TruckVisuals` moves the steering wheel, dials, lamps, mirrors and tipping body; `CargoPile` shows the load; `TruckCatalogue` lists the trucks
 - `Scripts/World/OpenWorld`, `WorldStreamer`, `WorldTraffic`, `WorldServices`, `Navigator`: the open world in the scene
 - `Scripts/World/HaulDirector` runs the jobs and `Excavator` poses the diggers
 - `Scripts/World/SkyDirector`, `RainView`, `NightLamps`, `TruckSound`: time of day, weather, lamps and sound in the scene
+- `Scripts/UI`: `ScreenDirector`, one `ScreenPanel` per menu, `DrivingHud`, `HudLayout`
 - `Scripts/Input`, `Cameras`, `World`, `UI`, `Settings`: one assembly each
 - `Models/Trucks`: the six trucks (geometry and specification); `Models/Terrain`: the baked off-road map; `Models/World`: the baked open world
 - `Editor`: generates the prefabs, terrain and scene; Android builds

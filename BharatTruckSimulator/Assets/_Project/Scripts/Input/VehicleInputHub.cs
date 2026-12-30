@@ -10,6 +10,7 @@ namespace BharatTruck.Input
         [SerializeField] private TouchPedal throttlePedal;
         [SerializeField] private TouchPedal brakePedal;
         [SerializeField] private TouchPedal clutchPedal;
+        [SerializeField] private TouchPedal steerLeft, steerRight;
         [SerializeField] private KeyboardVehicleInput keyboard;
         [Tooltip("How fast the clutch comes up after release, so a truck can pull away smoothly.")]
         [SerializeField, Min(0.1f)] private float clutchReleasePerSecond = 1f;
@@ -31,6 +32,8 @@ namespace BharatTruck.Input
         public event Action LightsPressed;
         public event Action TipPressed;
         public event Action ActionPressed;
+        /// <summary>The Back key of the phone, or Escape.</summary>
+        public event Action BackPressed;
 
         public void Configure(TouchSteeringWheel wheel, TouchPedal throttle, TouchPedal brake, TouchPedal clutch, KeyboardVehicleInput keys)
         {
@@ -41,9 +44,17 @@ namespace BharatTruck.Input
             keyboard = keys;
         }
 
+        public void ConfigureArrows(TouchPedal left, TouchPedal right)
+        {
+            steerLeft = left;
+            steerRight = right;
+        }
+
         private void Update()
         {
             float steer = steeringWheel != null ? steeringWheel.Value : 0f;
+            if (steerRight != null) steer += steerRight.Value;
+            if (steerLeft != null) steer -= steerLeft.Value;
             float throttle = throttlePedal != null ? throttlePedal.Value : 0f;
             float brake = brakePedal != null ? brakePedal.Value : 0f;
             float clutch = clutchPedal != null && clutchPedal.IsPressed ? 1f : 0f;
@@ -67,6 +78,7 @@ namespace BharatTruck.Input
                 if (keyboard.LightsDown) LightsPressed?.Invoke();
                 if (keyboard.TipDown) TipPressed?.Invoke();
                 if (keyboard.ActionDown) ActionPressed?.Invoke();
+                if (keyboard.BackDown) BackPressed?.Invoke();
             }
 
             Steer = Mathf.Clamp(steer, -1f, 1f);

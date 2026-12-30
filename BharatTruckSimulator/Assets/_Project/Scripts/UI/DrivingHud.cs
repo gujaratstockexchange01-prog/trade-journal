@@ -9,279 +9,232 @@ using UnityEngine.UI;
 
 namespace BharatTruck.UI
 {
-    /// <summary>Driving readouts plus the gearbox, differential, load, camera, reset and quality buttons.</summary>
+    /// <summary>The dashboard, the mini-map with directions, and the buttons that are used while driving.</summary>
     public sealed class DrivingHud : MonoBehaviour
     {
+        /// <summary>Everything drawn on the dashboard.</summary>
+        [System.Serializable]
+        public sealed class Dash
+        {
+            public Image needle;
+            public Text speed, gear, rpm, status;
+            /// <summary>Diesel, condition and cargo.</summary>
+            public Text[] values;
+            public Image[] bars;
+        }
+
+        /// <summary>Buttons in the order of the names in ButtonNames.</summary>
+        public static readonly string[] ButtonNames =
+            { "PauseButton", "CameraButton", "LightsButton", "DifferentialButton", "TransmissionButton", "TipButton", "DirectionButton", "ShiftUpButton", "ShiftDownButton", "ActionButton", "MiniMap" };
+        private const int Pause = 0, View = 1, Lights = 2, Differential = 3, Transmission = 4, Tip = 5, Direction = 6, ShiftUp = 7, ShiftDown = 8, Action = 9, Map = 10;
+        public static readonly string[] ViewNames = { "CHASE", "CABIN", "TOP", "FAR", "BUMPER" };
+        private static readonly Color Good = new Color(0.45f, 0.85f, 0.5f), Watch = new Color(1f, 0.75f, 0.25f), Bad = new Color(1f, 0.35f, 0.3f);
+
+        [SerializeField] private ScreenDirector screens;
         [SerializeField] private PlayerSpawner spawner;
-        [SerializeField] private CameraSwitcher cameraSwitcher;
+        [SerializeField] private CameraSwitcher cameras;
         [SerializeField] private GraphicsQualityManager graphics;
-        [SerializeField] private Text speedText;
-        [SerializeField] private Text infoText;
-        [SerializeField] private Button directionButton;
-        [SerializeField] private Button cameraButton;
-        [SerializeField] private Button resetButton;
-        [SerializeField] private Button qualityButton;
-        [SerializeField] private Text statusText;
-        [SerializeField] private Button transmissionButton;
-        [SerializeField] private Button shiftUpButton;
-        [SerializeField] private Button shiftDownButton;
-        [SerializeField] private Button differentialButton;
-        [SerializeField] private Button loadButton;
-        [SerializeField] private GameObject clutchPedal;
-        [SerializeField] private Button garageButton, lightsButton, tipButton;
-        [SerializeField] private GaragePanel garage;
         [SerializeField] private WheelEffects effects;
-        [SerializeField] private Button travelButton;
         [SerializeField] private HaulDirector haul;
-        [SerializeField] private HaulPanel haulPanel;
-        [SerializeField] private Button jobsButton, actionButton;
-        [SerializeField] private Text hintText, messageText;
         [SerializeField] private OpenWorld world;
         [SerializeField] private WorldStreamer streamer;
         [SerializeField] private WorldTraffic traffic;
         [SerializeField] private WorldServices services;
         [SerializeField] private Navigator navigator;
-        [SerializeField] private MapView minimap;
-        [SerializeField] private MapPanel mapPanel;
-        [SerializeField] private Button mapButton;
-        [SerializeField] private Text wayText, careText;
-
         [SerializeField] private SkyDirector sky;
         [SerializeField] private TruckSound sound;
-        [SerializeField] private LookPanel lookPanel;
-        [SerializeField] private Button settingsButton;
+        [SerializeField] private Dash dash;
+        [SerializeField] private Button[] buttons;
         [SerializeField] private TouchPedal horn;
+        [SerializeField] private MapView minimap;
+        [SerializeField] private Text wayText, hintText, messageText;
 
-        private Text directionLabel, cameraLabel, qualityLabel, transmissionLabel, differentialLabel, loadLabel, lightsLabel, tipLabel, travelLabel, actionLabel, jobsLabel;
+        private Text[] labels;
         private HaulJob slipShown;
-        private float openBoardAt = float.MaxValue;
-        private int shownSpeed = -1, shownRpm = -1, shownFuel = -1, shownCondition = -1;
+        private float openSlipAt = float.MaxValue, reach = DashRules.MapReach(0f);
+        private int shownSpeed = -1, shownRpm = -1, shownFuel = -1, shownCondition = -1, shownCargo = -1, shownRated = -1;
         private string shownGear;
+        private CameraMode keptView;
 
-        public void Configure(PlayerSpawner playerSpawner, CameraSwitcher switcher, GraphicsQualityManager quality,
-            Text speed, Text info, Button direction, Button cameraSwitch, Button reset, Button qualityCycle)
+        public void Configure(ScreenDirector director, PlayerSpawner player, CameraSwitcher switcher, GraphicsQualityManager quality, WheelEffects wheelEffects)
         {
-            spawner = playerSpawner;
-            cameraSwitcher = switcher;
+            screens = director;
+            spawner = player;
+            cameras = switcher;
             graphics = quality;
-            speedText = speed;
-            infoText = info;
-            directionButton = direction;
-            cameraButton = cameraSwitch;
-            resetButton = reset;
-            qualityButton = qualityCycle;
-        }
-
-        public void ConfigureDrivetrain(Text status, Button transmission, Button shiftUp, Button shiftDown,
-            Button differential, Button load, GameObject clutch)
-        {
-            statusText = status;
-            transmissionButton = transmission;
-            shiftUpButton = shiftUp;
-            shiftDownButton = shiftDown;
-            differentialButton = differential;
-            loadButton = load;
-            clutchPedal = clutch;
-        }
-
-        public void ConfigureGarage(GaragePanel panel, Button open, Button lights, Button tip)
-        {
-            garage = panel;
-            garageButton = open;
-            lightsButton = lights;
-            tipButton = tip;
-        }
-
-        public void ConfigureOffroad(WheelEffects wheelEffects, Button travel)
-        {
             effects = wheelEffects;
-            travelButton = travel;
         }
 
-        public void ConfigureHaulage(HaulDirector director, HaulPanel panel, Button jobs, Button action, Text hint, Text message)
+        public void ConfigureWorld(HaulDirector director, OpenWorld openWorld, WorldStreamer land, WorldTraffic vehicles, WorldServices roadside, Navigator guide,
+            SkyDirector skyDirector, TruckSound truckSound)
         {
             haul = director;
-            haulPanel = panel;
-            jobsButton = jobs;
-            actionButton = action;
-            hintText = hint;
-            messageText = message;
-        }
-
-        public void ConfigureWorld(OpenWorld openWorld, WorldStreamer land, WorldTraffic vehicles, WorldServices roadside, Navigator guide,
-            MapView smallMap, MapPanel bigMap, Button openMap, Text way, Text care)
-        {
             world = openWorld;
             streamer = land;
             traffic = vehicles;
             services = roadside;
             navigator = guide;
-            minimap = smallMap;
-            mapPanel = bigMap;
-            mapButton = openMap;
-            wayText = way;
-            careText = care;
-        }
-
-        public void ConfigureLook(SkyDirector director, TruckSound truckSound, LookPanel panel, Button openSettings, TouchPedal hornButton)
-        {
-            sky = director;
+            sky = skyDirector;
             sound = truckSound;
-            lookPanel = panel;
-            settingsButton = openSettings;
-            horn = hornButton;
         }
 
-        private void OnEnable() => services.GarageWanted += garage.Open;
+        public void ConfigureControls(Dash dashboard, Button[] all, TouchPedal hornButton, MapView smallMap, Text way, Text hint, Text message)
+        {
+            dash = dashboard;
+            buttons = all;
+            horn = hornButton;
+            minimap = smallMap;
+            wayText = way;
+            hintText = hint;
+            messageText = message;
+        }
+
+        private void OnEnable() => services.GarageWanted += OpenGarage;
+
         private void OnDisable()
         {
-            services.GarageWanted -= garage.Open;
+            services.GarageWanted -= OpenGarage;
             sound.Honk(false);
         }
 
+        private void OpenGarage() => screens.Open(GameScreen.Garage);
+
         private void Awake()
         {
-            directionLabel = directionButton.GetComponentInChildren<Text>();
-            cameraLabel = cameraButton.GetComponentInChildren<Text>();
-            qualityLabel = qualityButton.GetComponentInChildren<Text>();
-            transmissionLabel = transmissionButton.GetComponentInChildren<Text>();
-            differentialLabel = differentialButton.GetComponentInChildren<Text>();
-            loadLabel = loadButton.GetComponentInChildren<Text>();
-            lightsLabel = lightsButton.GetComponentInChildren<Text>();
-            tipLabel = tipButton.GetComponentInChildren<Text>();
-            travelLabel = travelButton.GetComponentInChildren<Text>();
-            actionLabel = actionButton.GetComponentInChildren<Text>();
-            jobsLabel = jobsButton.GetComponentInChildren<Text>();
-
-            directionButton.onClick.AddListener(spawner.ToggleDirection);
-            cameraButton.onClick.AddListener(cameraSwitcher.SwitchNext);
-            resetButton.onClick.AddListener(spawner.Respawn);
-            qualityButton.onClick.AddListener(graphics.CycleTier);
-            transmissionButton.onClick.AddListener(spawner.ToggleTransmission);
-            shiftUpButton.onClick.AddListener(() => spawner.Shift(1));
-            shiftDownButton.onClick.AddListener(() => spawner.Shift(-1));
-            differentialButton.onClick.AddListener(spawner.CycleDifferential);
-            loadButton.onClick.AddListener(spawner.CycleLoad);
-            garageButton.onClick.AddListener(garage.Open);
-            lightsButton.onClick.AddListener(spawner.ToggleLights);
-            tipButton.onClick.AddListener(spawner.ToggleTip);
-            travelButton.onClick.AddListener(spawner.Travel);
-            jobsButton.onClick.AddListener(haulPanel.Open);
-            actionButton.onClick.AddListener(() =>
+            labels = System.Array.ConvertAll(buttons, b => b.GetComponentInChildren<Text>(true));
+            Press(Pause, () => screens.Open(GameScreen.Pause));
+            Press(View, cameras.SwitchNext);
+            Press(Lights, spawner.ToggleLights);
+            Press(Differential, spawner.CycleDifferential);
+            Press(Transmission, spawner.ToggleTransmission);
+            Press(Tip, spawner.ToggleTip);
+            Press(Direction, spawner.ToggleDirection);
+            Press(ShiftUp, () => spawner.Shift(1));
+            Press(ShiftDown, () => spawner.Shift(-1));
+            Press(Action, () =>
             {
                 if (haul.ActionLabel != null) haul.Act();
                 else services.Act();
             });
-            mapButton.onClick.AddListener(mapPanel.Open);
-            settingsButton.onClick.AddListener(lookPanel.Open);
+            Press(Map, () => screens.Open(GameScreen.Map));
+
+            void Press(int button, UnityEngine.Events.UnityAction what) => buttons[button].onClick.AddListener(what);
+        }
+
+        private void Start()
+        {
+            keptView = (CameraMode)LookSettings.View;
+            cameras.SetMode(keptView);
         }
 
         private void Update()
         {
-            cameraLabel.text = cameraSwitcher.Mode switch
-            {
-                CameraMode.Cabin => "CAM: CABIN",
-                CameraMode.Top => "CAM: TOP",
-                _ => "CAM: CHASE"
-            };
-            qualityLabel.text = graphics.Current switch
-            {
-                GraphicsTier.Low => "GFX: LOW",
-                GraphicsTier.Medium => "GFX: MED",
-                _ => "GFX: HIGH"
-            };
-
-            spawner.LiveMirrors = graphics.Current != GraphicsTier.Low;
-            effects.Budget = graphics.Current switch { GraphicsTier.Low => 0.35f, GraphicsTier.Medium => 0.7f, _ => 1f };
-            bool low = graphics.Current == GraphicsTier.Low;
-            streamer.PlantRange = low ? 240f : 380f;
-            traffic.Limit = low ? 11 : 18;
-            sky.Rain.Limit = graphics.Current switch { GraphicsTier.Low => 350, GraphicsTier.Medium => 800, _ => RainView.Most };
-            sky.ReflectionPause = graphics.Current switch { GraphicsTier.Low => 30f, GraphicsTier.Medium => 14f, _ => 5f };
+            ApplyGraphics();
             sound.Honk(horn.IsPressed);
-            travelLabel.text = spawner.Place switch
+            if (cameras.Mode != keptView)
             {
-                0 => "AT: VILLAGE", 1 => "AT: GRAVEL", 2 => "AT: MUD", 3 => "AT: ROCKS", 4 => "AT: HILL", 5 => "AT: SAND PIT",
-                _ => "OFF-ROAD"
-            };
+                keptView = cameras.Mode;
+                LookSettings.View = (int)keptView;
+            }
 
             TruckController truck = spawner.Truck;
-            if (truck == null) return;
-            ShowHaulage();
-            ShowWorld(truck);
-            directionLabel.text = truck.Direction == DriveDirection.Reverse ? "REVERSE" : "DRIVE";
-            transmissionLabel.text = truck.IsAutomatic ? "AUTO" : "MANUAL";
-            differentialLabel.text = truck.Differential switch
+            if (truck == null || truck.Cargo == null) return;
+            ShowButtons(truck);
+            ShowDash(truck);
+            ShowWay(truck);
+            ShowSlip();
+        }
+
+        private void ApplyGraphics()
+        {
+            GraphicsTier tier = graphics.Current;
+            bool low = tier == GraphicsTier.Low;
+            spawner.LiveMirrors = !low;
+            effects.Budget = tier switch { GraphicsTier.Low => 0.35f, GraphicsTier.Medium => 0.7f, _ => 1f };
+            streamer.PlantRange = low ? 240f : 380f;
+            traffic.Limit = low ? 11 : 18;
+            sky.Rain.Limit = tier switch { GraphicsTier.Low => 350, GraphicsTier.Medium => 800, _ => RainView.Most };
+            sky.ReflectionPause = tier switch { GraphicsTier.Low => 30f, GraphicsTier.Medium => 14f, _ => 5f };
+        }
+
+        private void ShowButtons(TruckController truck)
+        {
+            labels[View].text = "CAM: " + ViewNames[(int)cameras.Mode];
+            labels[Lights].text = spawner.Visuals.LightsOn ? "LIGHTS ON" : "LIGHTS OFF";
+            labels[Direction].text = truck.Direction == DriveDirection.Reverse ? "REVERSE" : "DRIVE";
+            labels[Transmission].text = truck.IsAutomatic ? "AUTO" : "MANUAL";
+            labels[Differential].text = truck.Differential switch
             {
                 DifferentialMode.Open => "DIFF: OPEN",
                 DifferentialMode.Locked => "DIFF: LOCK",
                 _ => "DIFF: LSD"
             };
-            loadLabel.text = truck.LoadLabel;
-            lightsLabel.text = spawner.Visuals.LightsOn ? "LIGHTS ON" : "LIGHTS OFF";
-            tipLabel.text = spawner.Visuals.Tip > 0f ? "LOWER BODY" : "TIP BODY";
-            SetVisible(tipButton.gameObject, spawner.Visuals.CanTip && haul.Job == null);
-            SetVisible(loadButton.gameObject, haul.Job == null);
-            SetVisible(travelButton.gameObject, haul.Job == null); // a job is driven, not skipped
-            SetVisible(clutchPedal, !truck.IsAutomatic);
-            SetVisible(shiftUpButton.gameObject, !truck.IsAutomatic);
-            SetVisible(shiftDownButton.gameObject, !truck.IsAutomatic);
-            statusText.text = !truck.EngineRunning ? "STALLED: PRESS CLUTCH"
+            labels[Tip].text = spawner.Visuals.Tip > 0f ? "LOWER BODY" : "TIP BODY";
+            SetVisible(buttons[Tip].gameObject, spawner.Visuals.CanTip && haul.Job == null);
+            string action = haul.ActionLabel ?? services.ActionLabel;
+            SetVisible(buttons[Action].gameObject, action != null);
+            if (action != null) labels[Action].text = action;
+        }
+
+        // Texts are rebuilt only on change, to avoid garbage every frame.
+        private void ShowDash(TruckController truck)
+        {
+            HeavyTruckSpec spec = truck.Spec;
+            dash.needle.fillAmount = DashRules.Needle(truck.EngineRpm, spec.maxRpm) * DashRules.Sweep / 360f;
+            dash.status.text = !truck.EngineRunning ? "PRESS CLUTCH"
                 : truck.AbsActive ? "ABS"
                 : truck.WheelSlip > 0.25f && truck.SpeedKmh > 1f ? "WHEEL SLIP"
                 : SurfaceLabel(truck.Surface);
+            int speed = Mathf.RoundToInt(truck.SpeedKmh), rpm = Mathf.RoundToInt(truck.EngineRpm / 50f) * 50;
+            if (speed != shownSpeed) dash.speed.text = (shownSpeed = speed).ToString();
+            if (rpm != shownRpm) dash.rpm.text = (shownRpm = rpm) + " RPM";
+            if (truck.GearLabel != shownGear) dash.gear.text = shownGear = truck.GearLabel;
 
-            // Rebuild strings only on change to avoid garbage every frame.
-            int speed = Mathf.RoundToInt(truck.SpeedKmh);
-            if (speed != shownSpeed)
-            {
-                shownSpeed = speed;
-                speedText.text = speed + " km/h";
-            }
-            int rpm = Mathf.RoundToInt(truck.EngineRpm / 50f) * 50;
-            string gear = truck.GearLabel;
-            if (rpm != shownRpm || gear != shownGear)
-            {
-                shownRpm = rpm;
-                shownGear = gear;
-                infoText.text = gear + "   " + rpm + " rpm";
-            }
+            TruckCare care = services.Care;
+            int fuel = Mathf.CeilToInt(care.Fuel), condition = Mathf.RoundToInt(care.Condition), cargo = Mathf.RoundToInt(truck.Cargo.Kg / 100f), rated = Mathf.RoundToInt(spec.ratedCargoKg / 100f);
+            if (fuel != shownFuel) Meter(0, (shownFuel = fuel) + "%", care.Fuel / 100f, DashRules.Fuel(care.Fuel));
+            if (condition != shownCondition) Meter(1, (shownCondition = condition) + "%", care.Condition / 100f, DashRules.Condition(care.Condition));
+            if (cargo == shownCargo && rated == shownRated) return;
+            shownCargo = cargo;
+            shownRated = rated;
+            Meter(2, $"{cargo / 10f:0.0}/{rated / 10f:0.0} T", truck.Cargo.Kg / (spec.ratedCargoKg * CargoLoad.HardLimit), DashRules.Cargo(truck.Cargo.Kg, spec.ratedCargoKg));
         }
 
-        private void ShowHaulage()
+        private void Meter(int which, string value, float share, MeterLevel level)
         {
-            jobsLabel.text = haul.Job != null ? "JOB" : "JOBS";
-            hintText.text = haul.Hint;
-            messageText.text = haul.Message;
-            string action = haul.ActionLabel ?? services.ActionLabel;
-            SetVisible(actionButton.gameObject, action != null);
-            if (action != null) actionLabel.text = action;
-
-            // The board opens by itself with the slip, a moment after a delivery or a failure.
-            if (haul.LastJob != slipShown)
-            {
-                slipShown = haul.LastJob;
-                if (haul.LastFailure != JobFailure.GivenUp) openBoardAt = Time.time + 3f;
-            }
-            if (Time.time < openBoardAt) return;
-            openBoardAt = float.MaxValue;
-            if (haul.Job == null && !spawner.ControlsLocked) haulPanel.Open();
+            Color colour = level switch { MeterLevel.Bad => Bad, MeterLevel.Watch => Watch, _ => Good };
+            dash.values[which].text = value;
+            dash.values[which].color = level == MeterLevel.Good ? Color.white : colour;
+            dash.bars[which].color = colour;
+            dash.bars[which].rectTransform.localScale = new Vector3(Mathf.Clamp01(share), 1f, 1f);
         }
 
-        private void ShowWorld(TruckController truck)
+        private void ShowWay(TruckController truck)
         {
             bool inWorld = world.Contains(truck.transform.position);
             SetVisible(minimap.gameObject, inWorld);
-            if (inWorld) minimap.Show(world.Map, world.ToMap(truck.transform.position), truck.transform.eulerAngles.y, navigator.Way, navigator.Goal);
+            if (inWorld)
+            {
+                reach = Mathf.Lerp(reach, DashRules.MapReach(truck.SpeedKmh), 1f - Mathf.Exp(-Time.deltaTime));
+                minimap.Reach = reach;
+                minimap.Show(world.Map, world.ToMap(truck.transform.position), truck.transform.eulerAngles.y, navigator.Way, navigator.Goal);
+            }
             wayText.text = navigator.Advice;
+            hintText.text = haul.Hint;
+            messageText.text = haul.Message;
+        }
 
-            TruckCare care = services.Care;
-            int fuel = Mathf.CeilToInt(care.Fuel), condition = Mathf.RoundToInt(care.Condition);
-            if (fuel == shownFuel && condition == shownCondition) return;
-            shownFuel = fuel;
-            shownCondition = condition;
-            careText.text = "DIESEL " + fuel + "%" + (condition < 90 ? "   CONDITION " + condition + "%" : string.Empty);
-            careText.color = fuel < 15 || condition < TruckCare.Worn ? new Color(1f, 0.4f, 0.3f) : Color.white;
+        /// <summary>The slip opens by itself, a moment after a delivery or a failure.</summary>
+        private void ShowSlip()
+        {
+            if (haul.LastJob != slipShown)
+            {
+                slipShown = haul.LastJob;
+                if (haul.LastFailure != JobFailure.GivenUp) openSlipAt = Time.time + 3f;
+            }
+            if (Time.time < openSlipAt || screens.Now != GameScreen.Drive) return;
+            openSlipAt = float.MaxValue;
+            if (haul.Job == null) screens.Open(GameScreen.Result);
         }
 
         private static void SetVisible(GameObject item, bool visible)

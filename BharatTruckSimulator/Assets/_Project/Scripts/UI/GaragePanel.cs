@@ -9,15 +9,14 @@ using UnityEngine.UI;
 namespace BharatTruck.UI
 {
     /// <summary>The garage: browse and buy trucks, compare figures, upgrade, refuel, repair, sell, repaint, look around, then drive.</summary>
-    public sealed class GaragePanel : MonoBehaviour, IDragHandler
+    public sealed class GaragePanel : ScreenPanel, IDragHandler
     {
         [SerializeField] private PlayerSpawner spawner;
         [SerializeField] private CameraSwitcher cameraSwitcher;
-        [Tooltip("Driving controls, hidden while the garage is open.")]
-        [SerializeField] private GameObject drivingControls;
-        [SerializeField] private Text nameText, detailText, figuresText;
+        [SerializeField] private Text nameText, detailText;
+        [SerializeField] private Text[] figureTexts;
         [SerializeField] private RectTransform[] bars;
-        [SerializeField] private Button previousButton, nextButton, driveButton;
+        [SerializeField] private Button previousButton, nextButton, driveButton, closeButton;
         [SerializeField] private Button[] paintButtons;
 
         [SerializeField] private HaulDirector haul;
@@ -35,6 +34,8 @@ namespace BharatTruck.UI
         private bool sure;
         private float nextShow;
 
+        public override GameScreen Screen => GameScreen.Garage;
+
         public void ConfigureShop(HaulDirector director, WorldServices roadside, Text purse, Button[] goods)
         {
             haul = director;
@@ -43,19 +44,19 @@ namespace BharatTruck.UI
             goodsButtons = goods;
         }
 
-        public void Configure(PlayerSpawner playerSpawner, CameraSwitcher switcher, GameObject driving, Text title, Text detail,
-            Text figures, RectTransform[] figureBars, Button previous, Button next, Button drive, Button[] paints)
+        public void Configure(PlayerSpawner playerSpawner, CameraSwitcher switcher, Text title, Text detail,
+            Text[] figures, RectTransform[] figureBars, Button previous, Button next, Button drive, Button close, Button[] paints)
         {
             spawner = playerSpawner;
             cameraSwitcher = switcher;
-            drivingControls = driving;
             nameText = title;
             detailText = detail;
-            figuresText = figures;
+            figureTexts = figures;
             bars = figureBars;
             previousButton = previous;
             nextButton = next;
             driveButton = drive;
+            closeButton = close;
             paintButtons = paints;
         }
 
@@ -64,8 +65,9 @@ namespace BharatTruck.UI
             previousButton.onClick.AddListener(() => Browse(-1));
             nextButton.onClick.AddListener(() => Browse(1));
             driveButton.onClick.AddListener(BuyOrDrive);
-            driveLabel = driveButton.GetComponentInChildren<Text>();
-            goodsLabels = System.Array.ConvertAll(goodsButtons, b => b.GetComponentInChildren<Text>());
+            closeButton.onClick.AddListener(Close);
+            driveLabel = driveButton.GetComponentInChildren<Text>(true);
+            goodsLabels = System.Array.ConvertAll(goodsButtons, b => b.GetComponentInChildren<Text>(true));
             for (int i = 0; i < goodsButtons.Length; i++)
             {
                 int item = i;
@@ -81,25 +83,14 @@ namespace BharatTruck.UI
             }
         }
 
-        public void Open()
+        public override void Shown()
         {
-            gameObject.SetActive(true);
-            drivingControls.SetActive(false);
             spawner.Respawn();
-            spawner.ControlsLocked = true;
             sure = false;
-            cameraSwitcher.SetOrbit(true);
             Show();
         }
 
-        public void Close()
-        {
-            spawner.TakeOwnTruck();
-            gameObject.SetActive(false);
-            drivingControls.SetActive(true);
-            spawner.ControlsLocked = false;
-            cameraSwitcher.SetOrbit(false);
-        }
+        public override void Hidden() => spawner.TakeOwnTruck();
 
         /// <summary>The next truck, also one that is not yet the player's. During a job the truck cannot be changed.</summary>
         public void Browse(int step)
@@ -117,7 +108,7 @@ namespace BharatTruck.UI
             Career career = CareerStore.Current;
             if (career.Owns(spawner.SelectedId))
             {
-                Close();
+                screens.Drive();
                 return;
             }
             if (!career.BuyTruck(spawner.SelectedId)) return;
@@ -206,8 +197,10 @@ namespace BharatTruck.UI
             HeavyTruckSpec spec = spawner.Truck.Spec; // with its upgrades
             nameText.text = truck.Name;
             detailText.text = $"{truck.type}, {truck.wheels} wheels\n{truck.note}";
-            figuresText.text = $"Torque {spec.peakTorqueNm:0} Nm\nPayload {spec.ratedCargoKg / 1000f:0.0} t\n" +
-                               $"Top speed {spec.maxForwardKmh:0} km/h\nEmpty weight {spec.tareKg / 1000f:0.0} t";
+            figureTexts[0].text = $"TORQUE  {spec.peakTorqueNm:0} Nm";
+            figureTexts[1].text = $"PAYLOAD  {UiText.Tonnes(spec.ratedCargoKg)}";
+            figureTexts[2].text = $"TOP SPEED  {spec.maxForwardKmh:0} km/h";
+            figureTexts[3].text = $"EMPTY WEIGHT  {UiText.Tonnes(spec.tareKg)}";
             float torque = 0f, payload = 0f, speed = 0f, weight = 0f;
             foreach (TruckCatalogue.Entry other in spawner.Catalogue.trucks)
             {

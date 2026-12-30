@@ -20,6 +20,7 @@ namespace BharatTruck.Tests
         /// <summary>Owns every truck, so each can be driven.</summary>
         private const string Rich = "career 7\nmoney 500000\nxp 9000\ntrucks dm vc sh kt sa ih\nend";
         private PlayerSpawner spawner;
+        private ScreenDirector screens;
         private TruckController truck;
         private TouchPedal gas, brake;
         private TouchSteeringWheel wheel;
@@ -35,10 +36,16 @@ namespace BharatTruck.Tests
             CareerStore.Replace(Rich);
             foreach (TruckDeal deal in TruckDeal.All) CareStore.Forget(deal.Id);
             GarageStore.Forget("dm");
+            LookSettings.Steering = LookSettings.View = 0;
+            LookSettings.ButtonSize = 1;
             yield return SceneManager.LoadSceneAsync("TestGround");
             yield return null;
             spawner = UnityEngine.Object.FindFirstObjectByType<PlayerSpawner>();
             truck = spawner.Truck;
+            screens = UnityEngine.Object.FindFirstObjectByType<ScreenDirector>();
+            Assert.That(screens.Now, Is.EqualTo(GameScreen.Menu), "the game starts at the main menu");
+            screens.Drive();
+            yield return null;
             gas = GameObject.Find("Throttle").GetComponent<TouchPedal>();
             brake = GameObject.Find("Brake").GetComponent<TouchPedal>();
             wheel = UnityEngine.Object.FindFirstObjectByType<TouchSteeringWheel>();
@@ -293,7 +300,17 @@ namespace BharatTruck.Tests
             Assert.That(switcher.transform.position.y, Is.GreaterThan(truck.transform.position.y + 20f));
             switcher.SwitchNext();
             yield return null;
+            Assert.That(switcher.Mode, Is.EqualTo(CameraMode.Far));
+            Assert.That(Vector3.Distance(switcher.transform.position, truck.transform.position), Is.GreaterThan(Vector3.Distance(chase, truck.transform.position) + 3f));
+            switcher.SwitchNext();
+            yield return null;
+            Assert.That(switcher.Mode, Is.EqualTo(CameraMode.Bumper));
+            Assert.That(truck.transform.InverseTransformPoint(switcher.transform.position).z, Is.GreaterThan(2f), "ahead of the truck");
+            switcher.SwitchNext();
+            yield return null;
             Assert.That(Vector3.Distance(switcher.transform.position, chase), Is.LessThan(1f));
+            yield return null;
+            Assert.That(LookSettings.View, Is.EqualTo(0), "the view is remembered");
 
             gas.OnPointerDown(gasPointer);
             yield return new WaitForSeconds(3f);
@@ -343,7 +360,7 @@ namespace BharatTruck.Tests
             Assert.That(CareerStore.Current.Stars[job.Order.Id], Is.EqualTo(haul.News.Stars));
             Assert.That(truck.MassKg, Is.EqualTo(emptyMass).Within(2f));
             Assert.That(job.Wasted, Is.EqualTo(0f));
-            yield return WaitUntil(() => UnityEngine.Object.FindFirstObjectByType<HaulPanel>() != null, 6f, "the slip is shown");
+            yield return WaitUntil(() => UnityEngine.Object.FindFirstObjectByType<ResultPanel>() != null, 6f, "the slip is shown");
 
             void ParkInYard(string id)
             {
@@ -411,6 +428,71 @@ namespace BharatTruck.Tests
             yield return new WaitForSeconds(1f);
         }
     
+        [UnityTest]
+        public IEnumerator Menus_LeadFromLaunchToAnOrder_AndThePauseStopsTheTruck()
+        {
+            screens.Open(GameScreen.Menu);
+            Assert.That(spawner.ControlsLocked, Is.True);
+            yield return null;
+            Press("Orders");
+            Assert.That(screens.Now, Is.EqualTo(GameScreen.Orders));
+            Assert.That(Time.timeScale, Is.EqualTo(0f));
+            Press("Row0");
+            Assert.That(screens.Now, Is.EqualTo(GameScreen.Order));
+            Press("Go");
+            Assert.That(screens.Now, Is.EqualTo(GameScreen.Drive));
+            Assert.That(UnityEngine.Object.FindFirstObjectByType<HaulDirector>().Job, Is.Not.Null);
+            Assert.That(Time.timeScale, Is.EqualTo(1f));
+
+            yield return new WaitForSeconds(2f);
+            gas.OnPointerDown(gasPointer);
+            yield return WaitUntil(() => truck.SpeedKmh > 5f, 15f, "drives");
+            screens.SendMessage("OnApplicationPause", true); // a phone call
+            Assert.That(screens.Now, Is.EqualTo(GameScreen.Pause));
+            Vector3 stood = truck.transform.position;
+            yield return new WaitForSecondsRealtime(0.5f);
+            Assert.That(Vector3.Distance(truck.transform.position, stood), Is.LessThan(0.01f));
+            foreach (GameScreen screen in new[] { GameScreen.Orders, GameScreen.Map, GameScreen.Settings, GameScreen.Help, GameScreen.Garage })
+            {
+                screens.Open(screen);
+                yield return null;
+                screens.Back();
+                Assert.That(screens.Now, Is.EqualTo(GameScreen.Pause));
+            }
+            screens.Back();
+            Assert.That(screens.Now, Is.EqualTo(GameScreen.Drive));
+            Assert.That(gas.IsPressed, Is.False, "the finger was lifted during the pause");
+            screens.Back();
+            Assert.That(screens.Now, Is.EqualTo(GameScreen.Pause));
+
+            void Press(string name) => GameObject.Find(name).GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+        }
+
+        [UnityTest]
+        public IEnumerator SteeringArrows_TurnTheTruck_AndLargeButtonsAreLarger()
+        {
+            LookSettings.Steering = 1;
+            screens.Open(GameScreen.Settings);
+            screens.Close();
+            yield return null;
+            Assert.That(GameObject.Find("SteeringWheel"), Is.Null);
+            var right = GameObject.Find("SteerRight").GetComponent<TouchPedal>();
+            var arrow = new PointerEventData(EventSystem.current) { pointerId = 3 };
+            gas.OnPointerDown(gasPointer);
+            yield return WaitUntil(() => truck.SpeedKmh > 8f, 15f, "drives");
+            float before = truck.transform.eulerAngles.y;
+            right.OnPointerDown(arrow);
+            yield return new WaitForSeconds(2f);
+            Assert.That(Mathf.DeltaAngle(before, truck.transform.eulerAngles.y), Is.GreaterThan(5f));
+
+            float width = ((RectTransform)gas.transform).sizeDelta.x;
+            LookSettings.ButtonSize = 2;
+            screens.Open(GameScreen.Settings);
+            screens.Close();
+            yield return null;
+            Assert.That(((RectTransform)gas.transform).sizeDelta.x, Is.GreaterThan(width));
+        }
+
         [UnityTest]
         public IEnumerator Settings_ChangeTimeAndWeather_AndTheTruckIsHeard()
         {

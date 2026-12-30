@@ -20,6 +20,7 @@ namespace BharatTruck.Editor
         public const string WorldGround = Root + "/Models/World/ground.png";
         public const string WorldPicture = Root + "/Models/World/map.png";
         public const string OffroadAssets = Root + "/Generated/Offroad";
+        public const string Interface = Root + "/Generated/Interface";
         public const string Materials = Root + "/Materials";
         public const string Terrain = Root + "/Terrain";
 

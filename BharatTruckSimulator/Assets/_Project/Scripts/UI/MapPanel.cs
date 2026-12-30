@@ -7,14 +7,12 @@ using UnityEngine.UI;
 namespace BharatTruck.UI
 {
     /// <summary>The map of the open world: choose a place, then be shown the way or go there at once.</summary>
-    public sealed class MapPanel : MonoBehaviour
+    public sealed class MapPanel : ScreenPanel
     {
         [SerializeField] private PlayerSpawner spawner;
         [SerializeField] private OpenWorld world;
         [SerializeField] private Navigator navigator;
         [SerializeField] private HaulDirector haul;
-        [Tooltip("Driving controls, hidden while the map is open.")]
-        [SerializeField] private GameObject drivingControls;
         [SerializeField] private MapView map;
         [SerializeField] private Text title;
         [SerializeField] private Button[] placeButtons;
@@ -23,17 +21,18 @@ namespace BharatTruck.UI
         private WorldMap.Place[] places;
         private WorldMap.Place chosen;
 
+        public override GameScreen Screen => GameScreen.Map;
+
         /// <summary>Places that can be chosen, in the order of the buttons.</summary>
         public static WorldMap.Place[] Listed(WorldMap world) => System.Array.FindAll(world.Places, p => !p.Quiet);
 
-        public void Configure(PlayerSpawner playerSpawner, OpenWorld openWorld, Navigator guide, HaulDirector director, GameObject driving, MapView view, Text heading,
+        public void Configure(PlayerSpawner playerSpawner, OpenWorld openWorld, Navigator guide, HaulDirector director, MapView view, Text heading,
             Button[] list, Button way, Button go, Button close)
         {
             spawner = playerSpawner;
             world = openWorld;
             navigator = guide;
             haul = director;
-            drivingControls = driving;
             map = view;
             title = heading;
             placeButtons = list;
@@ -57,30 +56,20 @@ namespace BharatTruck.UI
             wayButton.onClick.AddListener(() =>
             {
                 navigator.ShowWay(chosen);
-                Close();
+                screens.Drive();
             });
             goButton.onClick.AddListener(() =>
             {
-                Close();
+                screens.Drive();
                 spawner.TravelTo(chosen);
             });
             closeButton.onClick.AddListener(Close);
         }
 
-        public void Open()
+        public override void Shown()
         {
             chosen = null;
-            gameObject.SetActive(true);
-            drivingControls.SetActive(false);
-            spawner.ControlsLocked = true;
             Show();
-        }
-
-        public void Close()
-        {
-            gameObject.SetActive(false);
-            drivingControls.SetActive(true);
-            spawner.ControlsLocked = false;
         }
 
         private void Show()

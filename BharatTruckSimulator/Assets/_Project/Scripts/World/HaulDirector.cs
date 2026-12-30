@@ -85,7 +85,8 @@ namespace BharatTruck.World
 
         /// <summary>The contracts on offer now.</summary>
         public HaulOrder[] Board() => Career.Board(CareerStore.Current.BoardNumber, CareerStore.Current.Level, Metres);
-        private float Metres(string from, string to) => world.RoadDistance(YardCentre(from), YardCentre(to));
+        /// <summary>Metres by road between two yards.</summary>
+        public float Metres(string from, string to) => world.RoadDistance(YardCentre(from), YardCentre(to));
 
         /// <summary>Why the truck may not take an order now, or null.</summary>
         public string Refusal(HaulOrder order) => truck == null ? "NO TRUCK" : Condition < RoadworthyCondition ? "REPAIR THE TRUCK FIRST"
@@ -277,7 +278,7 @@ namespace BharatTruck.World
         {
             if (spawner.Truck != truck) TakeTruck(spawner.Truck);
             if (truck == null || truck.Cargo == null) return;
-            if (Job != null) Job.Tick(Time.fixedDeltaTime, truck.Cargo.Kg);
+            if (Job != null && !spawner.ControlsLocked) Job.Tick(Time.fixedDeltaTime, truck.Cargo.Kg);
             if (loading != null) LoadStep();
             if (unloadingByHand) HandStep();
             if (Job != null && Job.Loaded && truck.Cargo.Kg <= 0f && !Busy && visuals.Tip <= 0f) Settle();
@@ -494,6 +495,6 @@ namespace BharatTruck.World
             messageUntil = Time.time + 4f;
         }
 
-        public static string Tonnes(float kg) => (kg / 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " T";
+        private static string Tonnes(float kg) => UiText.Tonnes(kg);
     }
 }

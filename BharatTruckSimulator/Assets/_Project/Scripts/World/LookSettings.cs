@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace BharatTruck.World
 {
-    /// <summary>The player's choices for time, weather and sound, kept on the phone apart from the career.</summary>
+    /// <summary>The player's choices for time, weather, sound and controls, kept on the phone apart from the career.</summary>
     public static class LookSettings
     {
         /// <summary>Off, low, full.</summary>
@@ -13,6 +13,13 @@ namespace BharatTruck.World
         public static WeatherChoice Weather { get => (WeatherChoice)Read("weather", 4, 0); set => Write("weather", (int)value); }
         public static HornKind Horn { get => (HornKind)Read("horn", 2, 0); set => Write("horn", (int)value); }
         public static int Volume { get => Read("volume", 2, 2); set => Write("volume", value); }
+
+        /// <summary>Steering with the wheel (0) or two arrow buttons (1).</summary>
+        public static int Steering { get => Read("steering", 1, 0); set => Write("steering", value); }
+        /// <summary>Small, normal or large driving controls: an index into UiPlan.ButtonSizes.</summary>
+        public static int ButtonSize { get => Read("buttons", UiPlan.ButtonSizes.Length - 1, 1); set => Write("buttons", value); }
+        /// <summary>The camera view used last.</summary>
+        public static int View { get => Read("view", 4, 0); set => Write("view", value); }
 
         /// <summary>The clock when the game was left.</summary>
         public static float Hour

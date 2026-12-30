@@ -16,6 +16,8 @@ namespace BharatTruck.Input
         public bool LoadDown => WasPressed(Key.L);
         public bool LightsDown => WasPressed(Key.N);
         public bool ActionDown => WasPressed(Key.G);
+        /// <summary>Android sends its Back key as Escape.</summary>
+        public bool BackDown => WasPressed(Key.Escape);
         public bool TipDown => WasPressed(Key.T);
         public float Clutch => IsHeld(Key.LeftShift, Key.RightShift) ? 1f : 0f;
 

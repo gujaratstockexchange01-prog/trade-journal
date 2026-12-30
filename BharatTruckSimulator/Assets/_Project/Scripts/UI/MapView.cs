@@ -14,6 +14,9 @@ namespace BharatTruck.UI
         [Tooltip("Metres across the window; 0 shows the whole world.")]
         [SerializeField] private float window;
 
+        /// <summary>Metres across the window that moves with the truck.</summary>
+        public float Reach { set => window = value; }
+
         public void Configure(RawImage image, RectTransform truckArrow, RectTransform goal, RectTransform[] wayDots, float metres)
         {
             picture = image;
