@@ -1,0 +1,28 @@
+# Render me Blueprint banate waqt "Blueprint Path" me chat/render.yaml likhein.
+# Free database seemit samay ke baad delete hota hai. Asli users se pehle paid plan lein.
+databases:
+  - name: chat-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"
+    ipAllowList: []
+services:
+  - type: web
+    name: chat-app
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r chat/requirements.txt
+    startCommand: python -m chat.serve
+    healthCheckPath: /healthz
+    buildFilter: {paths: ["chat/**"]}
+    envVars:
+      - {key: PYTHON_VERSION, value: "3.13.5"}
+      - key: ADMIN_DATABASE_URL
+        fromDatabase: {name: chat-db, property: connectionString}
+      - {key: APP_DB_PASSWORD, generateValue: true}
+      - {key: INVITE_CODE, generateValue: true}
+      - {key: ANTHROPIC_API_KEY, sync: false}      # Render poochhega. Key repo me kabhi na daalein.
+      - {key: APP_NAME, value: Saathi}
+      - {key: USER_DAILY_USD, value: "0.25"}
+      - {key: SITE_DAILY_USD, value: "5"}

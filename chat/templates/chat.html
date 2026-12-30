@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block head %}<script src="/static/chat.js" defer></script>{% endblock %}
+{% block body %}<div class="app">
+<aside id="side">
+<div class="top"><span class="brand">{{ app_name }}</span></div>
+<a class="btn" href="/" id="new">Nayi chat</a>
+<nav id="chats" aria-label="Purani chats"></nav>
+<div class="account">
+<label>Aaj ki limit <span id="pct"></span><progress id="used" max="100" value="0"></progress></label>
+<details><summary>{{ u.email }}</summary>
+<button class="link" id="logout">Logout</button>
+<a href="/privacy">Privacy</a>
+<form id="remove"><label>Account delete karne ke liye password likhein<input type="password" name="password" autocomplete="current-password" required></label>
+<p class="error" role="alert"></p><button class="btn danger">Account aur saari chats delete karein</button></form>
+</details></div>
+</aside>
+<div id="shade"></div>
+<main>
+<header><button class="link" id="menu" aria-controls="side" aria-expanded="false">Chats</button><span id="title"></span></header>
+<div id="log"><div id="msgs" aria-live="polite"></div></div>
+<form id="ask"><p class="error" role="alert"></p>
+<div class="box"><textarea id="text" rows="1" maxlength="20000" placeholder="Kuch bhi poochhein" aria-label="Message"></textarea>
+<button class="btn" id="send">Bhejein</button></div>
+<small>AI galti kar sakta hai. Zaroori baat khud check karein.</small></form>
+</main></div>{% endblock %}

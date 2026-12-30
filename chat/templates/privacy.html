@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Privacy · {{ app_name }}{% endblock %}
+{% block body %}<main class="page">
+<p class="brand"><a href="/">{{ app_name }}</a></p>
+<h1>Privacy notice</h1>
+<p class="error">Draft. Public launch se pehle vakeel se check karana baaki hai.</p>
+<h2>Hum kya rakhte hain</h2>
+<ul><li>Aapka email aur password ka hash. Asli password nahi.</li><li>Aapki chats, jab tak aap unhe delete na karein.</li>
+<li>Har message ka kharcha aur samay, daily limit ke liye. Isme message ka text nahi hota.</li></ul>
+<h2>Kiske paas jaata hai</h2>
+<p>Jawab banane ke liye aapke message aur us chat ki purani baatein Anthropic ke AI model ko bheji jaati hain. Aapka email nahi bheja jaata. Anthropic apni policy ke mutabik ye data kuch samay tak rakh sakta hai.</p>
+<p>Password, OTP, bank ya Aadhaar number chat me na likhein.</p>
+<h2>Data delete karna</h2>
+<p>Har chat alag se delete ho sakti hai. Account delete karne par email aur saari chats hamare database se hat jaati hain.</p>
+<h2>AI galti kar sakta hai</h2>
+<p>Zaroori baat khud check karein. Jawab doctor, vakeel ya financial adviser ki salah nahi hai.</p>
+</main>{% endblock %}

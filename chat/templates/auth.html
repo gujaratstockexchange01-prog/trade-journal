@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% set new = mode == "signup" %}
+{% block title %}{{ "Account banayein" if new else "Login" }} · {{ app_name }}{% endblock %}
+{% block head %}<script src="/static/auth.js" defer></script>{% endblock %}
+{% block body %}<main class="page">
+<p class="brand">{{ app_name }}</p>
+<h1>{{ "Account banayein" if new else "Login karein" }}</h1>
+<form data-post="/{{ mode }}">
+<label>Email<input name="email" type="email" autocomplete="email" required></label>
+<label>Password<input name="password" type="password" {% if new %}minlength="10" autocomplete="new-password"{% else %}autocomplete="current-password"{% endif %} required>
+{% if new %}<small>Kam se kam 10 characters. Password abhi reset nahi ho sakta, sambhal kar rakhein.</small>{% endif %}</label>
+{% if new and invite %}<label>Invite code<input name="invite" autocomplete="off" required></label>{% endif %}
+{% if new %}<label class="check"><input name="adult" type="checkbox" required><span>Meri umar 18 saal ya zyada hai, aur maine <a href="/privacy">privacy notice</a> padh liya hai</span></label>{% endif %}
+<p class="error" role="alert"></p>
+<button class="btn">{{ "Account banayein" if new else "Login karein" }}</button>
+</form>
+<p>{% if new %}Account pehle se hai? <a href="/login">Login karein</a>{% else %}Naye hain? <a href="/signup">Account banayein</a>{% endif %}</p>
+</main>{% endblock %}
